@@ -1,38 +1,128 @@
 using System;
-using System.Drawing;
+using NaughtyAttributes;
 using UnityEngine;
-using Color = UnityEngine.Color;
 
-namespace VisualTests
+namespace Core
 {
+    [Serializable]
+    public struct MinMaxValue
+    {
+        private const float MinPossible = 0.00001f;
+
+        [MinValue(MinPossible)]
+        public float Min;
+
+        [MinValue(MinPossible)]
+        public float Max;
+
+        public void Fix()
+        {
+            if (Max < Min)
+            {
+                var a = Max;
+                Max = Min;
+                Min = a;
+            }
+        }
+    }
+
     public sealed class MainLogic : MonoBehaviour
     {
         [SerializeField] private BallSpawner _spawner = null!;
-        [SerializeField] private Camera _camera = null!;
+        [SerializeField] private SceneBoundsProvider _bounds = null!;
 
-        [SerializeField] private Ball[] _balls =
+        [SerializeField] private int _ballCount = 100;
+        private Ball[] _balls = null!;
+        private Transform[] _ballTransforms = null!;
+
+        [SerializeField] private bool _isSimulating = true;
+        [SerializeField] private MinMaxValue Radius = new()
         {
-            new()
-            {
-                Color = Color.white,
-                Radius = 1,
-                Velocity = new Vector2(1.5f, 0),
-                Mass = 1,
-            },
-            new()
-            {
-                Color = Color.red,
-                Radius = 2,
-                Velocity = new Vector2(-1.5f, 0),
-                Position = new Vector2(2, 0),
-                Mass = 2,
-            },
+            Min = 0.1f,
+            Max = 1.0f,
+        };
+        [SerializeField] private MinMaxValue Speed = new()
+        {
+            Min = 0.1f,
+            Max = 2.0f,
         };
 
-        private Transform[] _ballTransforms = null!;
+        private Color[] _baseColors =
+        {
+            Color.white,
+            Color.red,
+            Color.green,
+            Color.darkGreen,
+            Color.blue,
+            Color.lightBlue,
+            Color.purple,
+            Color.magenta,
+            Color.brown,
+            Color.orange,
+        };
 
         private void Start()
         {
+            Radius.Fix();
+            Speed.Fix();
+
+            // public Vector2 Position;    alegem orice punct în scenă
+            // public Vector2 Velocity;    orice direcție cu o anumită lungime maximă
+            // public float Radius;        um număr aleatoriu
+            // public float Mass;          = Radius * Radius
+            // public Color Color;         tablou cu culori, și o să alegem din acest tablou, blend la acele 2 culori
+
+            _balls = new Ball[_ballCount];
+            for (int i = 0; i < _ballCount; i++)
+            {
+                var ball = new Ball();
+
+                float radius;
+                {
+                    var r = UnityEngine.Random.Range(Radius.Min, Radius.Max);
+                    ball.Radius = r;
+                    ball.Mass = r * r;
+                    radius = r;
+                }
+
+                {
+                    var sceneBounds = _bounds.GetSceneBounds();
+                    var radiusv = Vector2.one * radius;
+                    var min = sceneBounds.Min + radiusv;
+                    var max = sceneBounds.Max - radiusv;
+                    var x = UnityEngine.Random.Range(min.x, max.x);
+                    var y = UnityEngine.Random.Range(min.y, max.y);
+                    var pos = new Vector2(x, y);
+                    ball.Position = pos;
+                }
+
+                {
+                    var v = UnityEngine.Random.insideUnitCircle;
+                    // 0 - 1
+                    var t = v.magnitude;
+                    float speed = Mathf.LerpUnclamped(Speed.Min, Speed.Max, t);
+                    v *= (speed / t);
+                    ball.Velocity = v;
+                }
+
+                {
+                    Color GetColor()
+                    {
+                        var i_ = UnityEngine.Random.Range(0, _baseColors.Length);
+                        return _baseColors[i_];
+                    }
+
+                    var color1 = GetColor();
+                    var color2 = GetColor();
+                    var portion = UnityEngine.Random.value;
+                    // var c = color1 * portion + color2 * (1 - portion);
+                    var c = Color.LerpUnclamped(color1, color2, portion);
+                    ball.Color = c;
+                }
+
+                _balls[i] = ball;
+            }
+
             _ballTransforms = new Transform[_balls.Length];
             for (int i = 0; i < _balls.Length; i++)
             {
@@ -42,55 +132,23 @@ namespace VisualTests
 
         private void Update()
         {
-            for (int i = 0; i < _balls.Length; i++)
+            if (_isSimulating)
             {
-                var ball = _balls[i];
-                BallHelper.ApplyMovement(ball, Time.deltaTime);
-            }
-
-            HandleWallCollisions();
-
-            {
-                var b1 = _balls[0];
-                var b2 = _balls[1];
-                ref var p1 = ref b1.Position;
-                ref var p2 = ref b2.Position;
-                var d = p2 - p1;
-                var dlen = d.magnitude;
-                var r1 = b1.Radius;
-                var r2 = b2.Radius;
-                var rsum = r1 + r2;
-                var overlap = rsum - dlen;
-                if (overlap >= 0)
+                for (int i = 0; i < _balls.Length; i++)
                 {
-                    ref var v1 = ref b1.Velocity;
-                    ref var v2 = ref b2.Velocity;
-                    var n = d / dlen;
+                    var ball = _balls[i];
+                    BallHelper.ApplyMovement(ball, Time.deltaTime);
+                }
 
-                    var a1 = Vector2.Dot(v1, n);
-                    var a2 = -Vector2.Dot(v2, n);
-                    // if (a1 + a2 > 0)
+                HandleWallCollisions();
+
+                // Broad phase: uniform grid, sweep and prune
+                // O(N*N)
+                for (int i1 = 0; i1 < _ballCount - 1; i1++) // O(N)
+                {
+                    for (int i2 = i1 + 1; i2 < _ballCount; i2++) // O(N)
                     {
-                        var v1n = a1;
-                        var v2n = -a2;
-
-                        var m1 = b1.Mass;
-                        var m2 = b2.Mass;
-                        var msum = m1 + m2;
-                        var vcenter = (m1 * v1n + m2 * v2n) / msum;
-                        var v1New = -v1n + 2 * vcenter;
-                        var v2New = -v2n + 2 * vcenter;
-                        v1 = v1 + (-v1n + v1New) * n;
-                        v2 = v2 + (-v2n + v2New) * n;
-                    }
-
-                    {
-                        var portion1 = r1 / rsum;
-                        var portion2 = 1 - portion1;
-                        var d1 = portion1 * overlap * -n;
-                        var d2 = portion2 * overlap * n;
-                        p1 += d1;
-                        p2 += d2;
+                        HandleCollisionBetweenBalls(i1, i2);
                     }
                 }
             }
@@ -102,16 +160,62 @@ namespace VisualTests
             }
         }
 
+        // Narrow phase
+        private void HandleCollisionBetweenBalls(int i1, int i2)
+        {
+            var b1 = _balls[i1];
+            var b2 = _balls[i2];
+            ref var p1 = ref b1.Position;
+            ref var p2 = ref b2.Position;
+            var d = p2 - p1;
+            var dlen = d.magnitude;
+            var r1 = b1.Radius;
+            var r2 = b2.Radius;
+            var rsum = r1 + r2;
+            var overlap = rsum - dlen;
+            if (overlap >= 0)
+            {
+                ref var v1 = ref b1.Velocity;
+                ref var v2 = ref b2.Velocity;
+                var n = d / dlen;
+
+                var a1 = Vector2.Dot(v1, n);
+                var a2 = -Vector2.Dot(v2, n);
+                // if (a1 + a2 > 0)
+                {
+                    var v1n = a1;
+                    var v2n = -a2;
+
+                    var m1 = b1.Mass;
+                    var m2 = b2.Mass;
+                    var msum = m1 + m2;
+                    var vcenter = (m1 * v1n + m2 * v2n) / msum;
+                    var v1New = -v1n + 2 * vcenter;
+                    var v2New = -v2n + 2 * vcenter;
+                    v1 = v1 + (-v1n + v1New) * n;
+                    v2 = v2 + (-v2n + v2New) * n;
+                }
+
+                {
+                    var portion1 = r1 / rsum;
+                    var portion2 = 1 - portion1;
+                    var d1 = portion1 * overlap * -n;
+                    var d2 = portion2 * overlap * n;
+                    p1 += d1;
+                    p2 += d2;
+                }
+            }
+        }
+
         private void HandleWallCollisions()
         {
-            var height = _camera.orthographicSize * 2;
-            var width = _camera.aspect * height;
+            var bounds = _bounds.GetSceneBounds();
             ReadOnlySpan<Wall> walls = stackalloc Wall[4]
             {
-                new(Point: new(-width / 2, height / 2), NormalTowardScene: new(1, 0)),
-                new(Point: new(-width / 2, height / 2), NormalTowardScene: new(0, -1)),
-                new(Point: new(width / 2, -height / 2), NormalTowardScene: new(-1, 0)),
-                new(Point: new(width / 2, -height / 2), NormalTowardScene: new(0, 1)),
+                new(Point: new(bounds.MinX, bounds.MaxY), NormalTowardScene: new(1, 0)),
+                new(Point: new(bounds.MinX, bounds.MaxY), NormalTowardScene: new(0, -1)),
+                new(Point: new(bounds.MaxX, bounds.MinY), NormalTowardScene: new(-1, 0)),
+                new(Point: new(bounds.MaxX, bounds.MinY), NormalTowardScene: new(0, 1)),
             };
 
             for (int i = 0; i < _balls.Length; i++)

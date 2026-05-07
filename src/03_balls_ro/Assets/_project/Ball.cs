@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace VisualTests
+namespace Core
 {
     [Serializable]
     public sealed class Ball
