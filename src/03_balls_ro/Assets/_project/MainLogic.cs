@@ -17,6 +17,7 @@ namespace VisualTests
                 Color = Color.white,
                 Radius = 1,
                 Velocity = new Vector2(1.5f, 0),
+                Mass = 1,
             },
             new()
             {
@@ -24,6 +25,7 @@ namespace VisualTests
                 Radius = 2,
                 Velocity = new Vector2(-1.5f, 0),
                 Position = new Vector2(2, 0),
+                Mass = 2,
             },
         };
 
@@ -69,10 +71,17 @@ namespace VisualTests
                     var a2 = -Vector2.Dot(v2, n);
                     // if (a1 + a2 > 0)
                     {
-                        var v1n = a1 * n;
-                        var v2n = -a2 * n;
-                        v1 = v1 - v1n + v2n;
-                        v2 = v2 - v2n + v1n;
+                        var v1n = a1;
+                        var v2n = -a2;
+
+                        var m1 = b1.Mass;
+                        var m2 = b2.Mass;
+                        var msum = m1 + m2;
+                        var vcenter = (m1 * v1n + m2 * v2n) / msum;
+                        var v1New = -v1n + 2 * vcenter;
+                        var v2New = -v2n + 2 * vcenter;
+                        v1 = v1 + (-v1n + v1New) * n;
+                        v2 = v2 + (-v2n + v2New) * n;
                     }
 
                     {
