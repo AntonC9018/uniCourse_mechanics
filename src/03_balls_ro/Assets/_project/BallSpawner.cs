@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace VisualTests
+namespace Core
 {
     public sealed class BallSpawner : MonoBehaviour
     {

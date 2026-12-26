@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace VisualTests
+namespace Core
 {
     [Serializable]
     public sealed class Ball
@@ -10,6 +10,7 @@ namespace VisualTests
         public Vector2 Velocity;
         public float Radius;
         public Color Color;
+        public float Mass;
     }
 
     public readonly record struct BallEntity(
