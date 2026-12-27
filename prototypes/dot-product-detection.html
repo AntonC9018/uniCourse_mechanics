@@ -1,0 +1,421 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Three redesigns of visualizations/01_dot_product_detection.html
+     via ?variant=A|B|C. The winner gets rewritten properly; this file is never merged. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE: dot product detection</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1d2430, #e8ebf0);
+  --dim: light-dark(#5d6675, #9ba4b3);
+  --line: light-dark(#d4d9e1, #353c48);
+  --enemy: light-dark(#cf3f3f, #f0716d);
+  --player: light-dark(#2b8a4b, #6cc887);
+  --d: light-dark(#1f68c9, #74b0ff);
+  --v: light-dark(#b06000, #f3b13f);
+  --a: light-dark(#8a35b8, #d195f5);
+  --cone: light-dark(#e2ac00, #ffd43b);
+  --hl: light-dark(#eef2f8, #252c38);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 8px; color: var(--ink);
+  font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; }
+.stage { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; }
+.stage svg { display: block; width: 100%; height: 100%; }
+.stage.can { cursor: grab; touch-action: none; } .stage.drag { cursor: grabbing; }
+.lab { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap;
+  font-size: 19px; line-height: 1; }
+.cE { color: var(--enemy); } .cP { color: var(--player); } .cd { color: var(--d); }
+.cv { color: var(--v); } .ca { color: var(--a); }
+.caption { text-align: center; text-wrap: balance; max-width: 34em; margin: 0 auto; min-height: 3em; }
+.formula { display: grid; place-items: center; min-height: 66px; font-size: 25px; }
+.num { font-variant-numeric: tabular-nums; }
+.verdict { text-align: center; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--d); outline-offset: 2px; }
+
+/* A */
+.player { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.play { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--ink); color: light-dark(#fff, #14181f); }
+.play svg { width: 18px; height: 18px; fill: currentColor; }
+.beats { display: flex; flex: 1; gap: 4px; }
+.beat { flex: var(--n) 1 0; height: 44px; padding: 0; display: grid; align-items: center; }
+.beat i { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.beat b { display: block; height: 100%; width: 0; background: var(--ink); }
+
+/* C */
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: center; }
+.code { font: 14px/1.4 ui-monospace, "JetBrains Mono", Menlo, monospace; }
+.code > div, .code button { display: block; width: 100%; text-align: left; padding: 5px 10px;
+  border-radius: 6px; white-space: pre-wrap; }
+.code button { min-height: 58px; }
+.code button.on { background: var(--hl); }
+.code small { display: block; font-size: 13px; min-height: 1.4em; padding-left: 2ch; }
+.step { margin: 10px 0 0 10px; padding: 9px 18px; border-radius: 8px; background: var(--ink);
+  color: light-dark(#fff, #14181f); }
+@media (max-width: 560px) { .split { grid-template-columns: 1fr; } .split .stage { order: -1; } }
+
+.switcher { position: sticky; bottom: 12px; width: max-content; margin: 24px auto 0; display: flex;
+  align-items: center; background: #ff3d81; color: #fff; border-radius: 999px; font-size: 14px;
+  font-weight: 600; white-space: nowrap; box-shadow: 0 3px 14px #0005; }
+.switcher button { width: 44px; height: 44px; font-size: 18px; }
+.switcher span { min-width: 9.5em; text-align: center; }
+</style>
+</head>
+<body>
+<main id="root"></main>
+<nav class="switcher"><button aria-label="Previous variant">←</button><span></span><button aria-label="Next variant">→</button></nav>
+<script>
+const TAU = Math.PI * 2, RAD = Math.PI / 180;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (t, a = 0, b = 1) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const f2 = (x) => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2).replace("-", "−");
+const polar = (a, r) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const params = new URLSearchParams(location.search);
+
+/* ---- math notation (native MathML) ---- */
+const mi = (s, c = "") => `<mi class="${c}">${s}</mi>`, mo = (s) => `<mo>${s}</mo>`;
+const D = `<mover accent="true" class="cd"><mi>d</mi><mo stretchy="false">^</mo></mover>`;
+const Vv = `<mover accent="true" class="cv"><mi>v</mi><mo stretchy="false">→</mo></mover>`;
+const len = (x) => `<mrow><mo stretchy="false">|</mo>${x}<mo stretchy="false">|</mo></mrow>`;
+const cosA = `<mrow class="ca"><mi>cos</mi><mo>&#8289;</mo><mi>α</mi></mrow>`;
+const half = `<mrow><mi>β</mi><mo>/</mo><mn>2</mn></mrow>`;
+const cosB = `<mrow><mi>cos</mi><mo stretchy="false">(</mo>${half}<mo stretchy="false">)</mo></mrow>`;
+const dot = `${D}${mo("·")}${Vv}`;
+const M = (s) => `<math>${s}</math>`;
+
+/* ---- geometry shared by all variants: E sits at the origin, y points up ---- */
+function solve(s) {
+  const dist = Math.hypot(s.P.x, s.P.y), va = Math.atan2(s.P.y, s.P.x);
+  const diff = wrap(va - s.look), cos = Math.cos(diff), limit = Math.cos(s.beta / 2);
+  return { dist, va, diff, side: diff < 0 ? -1 : 1, cos, limit, seen: cos >= limit };
+}
+
+/* ---- stage: SVG shapes redrawn per frame, plus MathML labels on top ---- */
+function makeStage(host, { height, view, render, handles, onDrag }) {
+  host.className = "stage"; host.style.height = height + "px";
+  host.innerHTML = "<svg></svg>";
+  const svg = host.firstChild, labels = new Map();
+  let grab = null;
+  const g = { };
+  Object.assign(g, {
+    px: (p) => ({ x: g.ox + p.x * g.U, y: g.oy - p.y * g.U }),
+    add: (s) => { g.out += s; },
+    line(a, b, color, w = 3, extra = "") {
+      a = g.px(a); b = g.px(b);
+      g.add(`<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="var(--${color})" stroke-width="${w}" fill="none" ${extra}/>`);
+    },
+    arrow(b, color, w = 3.5, o = 1, stop = 0) { // from the origin; stop = px to end short of b
+      const p = g.px(b), l = Math.hypot(p.x - g.ox, p.y - g.oy) - stop;
+      if (l < 3) return;
+      const ux = (p.x - g.ox) / (l + stop), uy = (p.y - g.oy) / (l + stop), h = Math.min(14, l);
+      const tx = g.ox + ux * l, ty = g.oy + uy * l, bx = tx - ux * h, by = ty - uy * h;
+      g.add(`<g opacity="${o}"><path d="M${g.ox} ${g.oy}L${bx} ${by}" stroke="var(--${color})" stroke-width="${w}"/>
+        <path d="M${tx} ${ty}L${bx - uy * 6.5} ${by + ux * 6.5}L${bx + uy * 6.5} ${by - ux * 6.5}Z" fill="var(--${color})"/></g>`);
+    },
+    sector(a0, a1, r) { // r in px
+      const p = (a) => `${g.ox + Math.cos(a) * r} ${g.oy - Math.sin(a) * r}`;
+      return `M${p(a0)}A${r} ${r} 0 ${Math.abs(a1 - a0) > Math.PI ? 1 : 0} ${a1 > a0 ? 0 : 1} ${p(a1)}`;
+    },
+    arc(a0, a1, r, color, w = 2.5, o = 1) {
+      g.add(`<path d="${g.sector(a0, a1, r)}" stroke="var(--${color})" stroke-width="${w}" fill="none" opacity="${o}"/>`);
+    },
+    cone(s, seen, o = 1) {
+      if (s.beta < 0.01) return;
+      // Fades but never reaches zero: the view angle has no maximum distance here.
+      g.add(`<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="${g.ox}" cy="${g.oy}" r="${g.oy}">
+        <stop stop-color="var(--cone)"/><stop offset="1" stop-color="var(--cone)" stop-opacity=".25"/></radialGradient>
+        <path d="${g.sector(s.look - s.beta / 2, s.look + s.beta / 2, 1200)}L${g.ox} ${g.oy}Z"
+        fill="url(#glow)" opacity="${o * (seen ? 0.6 : 0.24)}"/>`);
+    },
+    enemy(look, seen, o = 1) {
+      const eye = (k) => { const e = polar(look + k * 0.55, 10);
+        return `<circle cx="${g.ox + e.x}" cy="${g.oy - e.y}" r="3.6" fill="#fff"/><circle cx="${g.ox + e.x * 1.15}" cy="${g.oy - e.y * 1.15}" r="1.8" fill="#111"/>`; };
+      g.add(`<g opacity="${o}"><circle cx="${g.ox}" cy="${g.oy}" r="17" fill="var(--enemy)"/>${eye(1)}${eye(-1)}</g>`);
+    },
+    player(P, hot, o = 1) {
+      const p = g.px(P);
+      g.add(`<g opacity="${o}"><circle cx="${p.x}" cy="${p.y}" r="${hot ? 19 : 0}" fill="var(--player)" opacity=".25"/>
+        <circle cx="${p.x}" cy="${p.y}" r="12" fill="var(--player)"/></g>`);
+    },
+    label(key, html, a, r, o = 1, cls = "") { // at angle a, r px from E
+      g.labelAt(key, html, g.ox + Math.cos(a) * r, g.oy - Math.sin(a) * r, o, cls);
+    },
+    labelAt(key, html, x, y, o = 1, cls = "") {
+      let el = labels.get(key);
+      if (!el) { el = document.createElement("div"); el.innerHTML = html; labels.set(key, el); host.append(el);
+        el.className = "lab " + cls; }
+      g.used.add(key);
+      const w = el.offsetWidth / 2 + 2, h = el.offsetHeight / 2 + 2;
+      el.style.opacity = o;
+      el.style.transform = `translate(${clamp(x, w, g.w - w)}px,${clamp(y, h, g.h - h)}px) translate(-50%,-50%)`;
+    },
+  });
+  g.hot = null;
+  g.draw = () => {
+    g.w = host.clientWidth; g.h = host.clientHeight; if (!g.w) return;
+    Object.assign(g, view(g.w, g.h)); g.out = ""; g.used = new Set();
+    render(g);
+    svg.innerHTML = g.out;
+    for (const [k, el] of labels) if (!g.used.has(k)) el.style.opacity = 0;
+  };
+  const at = (e) => { const r = host.getBoundingClientRect();
+    return { x: (e.clientX - r.left - g.ox) / g.U, y: (g.oy - e.clientY + r.top) / g.U }; };
+  const pick = (m) => { let best = null, d = 30 / g.U;
+    for (const [k, p] of Object.entries(handles())) { const q = Math.hypot(p.x - m.x, p.y - m.y); if (q < d) { d = q; best = k; } }
+    return best; };
+  // The player cannot stand on the enemy, so |v| is never zero.
+  g.keepOut = (p) => { const m = 24 / g.U, a = Math.atan2(p.y, p.x), r = Math.max(62 / g.U, Math.hypot(p.x, p.y)), q = polar(a, r);
+    return { x: clamp(q.x, -g.ox / g.U + m, (g.w - g.ox) / g.U - m), y: clamp(q.y, (g.oy - g.h) / g.U + m, g.oy / g.U - m) }; };
+  host.addEventListener("pointerdown", (e) => { grab = pick(at(e)); if (!grab) return;
+    e.preventDefault(); host.setPointerCapture(e.pointerId); host.classList.add("drag"); g.hot = grab; onDrag(grab, at(e), g); g.draw(); });
+  host.addEventListener("pointermove", (e) => {
+    if (grab) onDrag(grab, at(e), g); else g.hot = pick(at(e));
+    host.classList.toggle("can", !!g.hot); g.draw(); });
+  const end = () => { grab = null; g.hot = null; host.classList.remove("drag"); g.draw(); };
+  host.addEventListener("pointerup", end); host.addEventListener("pointercancel", end);
+  host.addEventListener("pointerleave", () => { if (!grab) end(); });
+  host.addEventListener("touchstart", (e) => { const t = e.touches[0]; if (pick(at(t))) e.preventDefault(); }, { passive: false });
+  g.busy = () => !!grab;
+  new ResizeObserver(g.draw).observe(host);
+  return g;
+}
+
+/* Labels sit on the outside of the angle, so they never land between d and v. */
+function vectorLabels(g, s, k, { dO = 1, vO = 1, aO = 1, eO = 1, pO = 1, aR = 46 } = {}) {
+  const out = (r, px) => k.side * px / r;
+  g.label("d", M(D), s.look - out(g.U * 0.72, 17), g.U * 0.72, dO);
+  const vr = Math.max(48, k.dist * g.U * 0.7);
+  g.label("v", M(Vv), k.va + out(vr, 18), vr, vO);
+  g.label("P", M(mi("P")), k.va, k.dist * g.U + 27, pO, "cP");
+  const wide = Math.abs(k.diff) * aR > 34;
+  if (wide) g.label("a", M(mi("α")), s.look + k.diff / 2, aR + 14, aO, "ca");
+  else g.label("a", M(mi("α")), k.va + out(aR, 17), aR - 2, aO, "ca");
+  g.label("E", M(mi("E")), s.look + k.diff / 2 + Math.PI, 31, eO, "cE");
+}
+
+/* ================= A: guided story ================= */
+function VariantA(root) {
+  const SEE = "Drag the player, or the tip of the arrow, and watch the comparison.";
+  const beats = [
+    { ms: 3500, say: "The enemy looks in some direction. We store it as a vector of length 1.", f: `${len(D)}${mo("=")}<mn>1</mn>` },
+    { ms: 4500, say: "It sees β in total, which is only half of β to each side of where it looks.", f: "" },
+    { ms: 4500, say: "Subtract the positions to get the vector from the enemy to the player.", f: `${Vv}${mo("=")}${mi("P", "cP")}${mo("−")}${mi("E", "cE")}` },
+    { ms: 5000, say: "The player is visible when α, the angle between the two vectors, is at most half of β.", f: `${mi("α", "ca")}${mo("≤")}${half}` },
+    { ms: 6000, say: "We don’t know α, but the dot product contains its cosine. The length of the direction is 1, so it drops out.",
+      f: `${dot}${mo("=")}<mrow class="gone">${len(D)}</mrow>${len(Vv)}${cosA}` },
+    { ms: 5000, say: "Divide by the distance to the player, and the cosine is all that’s left.", f: `${cosA}${mo("=")}<mfrac><mrow>${dot}</mrow>${len(Vv)}</mfrac>` },
+    { ms: 13000, say: "A bigger angle has a smaller cosine, so the comparison flips.", end: SEE, f: `${cosA}${mo("≥")}${cosB}` },
+  ];
+  let start = 0; for (const b of beats) { b.at = start; start += b.ms; }
+  const total = start;
+  root.innerHTML = `<div></div><div class="formula"></div><p class="verdict" style="margin:0"></p><p class="caption"></p>
+    <div class="player"><button class="play"></button><div class="beats">${beats.map((b, i) =>
+      `<button class="beat" style="--n:${Math.sqrt(b.ms)}" aria-label="Step ${i + 1}"><i><b></b></i></button>`).join("")}</div></div>`;
+  const [host, formula, verdict, caption] = root.children, play = root.querySelector(".play");
+  let t = params.has("t") ? +params.get("t") * 1000 : 0, playing = !still && !params.has("t"), user = null, shown = -1;
+
+  function scripted() {
+    const s = { look: Math.PI / 2, beta: 70 * RAD, a: 152 * RAD, r: 2 }, w = (t - beats[6].at) / 1000;
+    if (w > 0) {
+      s.a = mix(s.a, 78 * RAD, ease(w, 1.5, 4)); s.a = mix(s.a, 14 * RAD, ease(w, 5.5, 8));
+      s.look = mix(s.look, 20 * RAD, ease(w, 9, 11.5));
+    }
+    return { look: s.look, beta: s.beta, P: polar(s.a, s.r) };
+  }
+  const state = () => user || scripted();
+  const stage = makeStage(host, {
+    height: 330,
+    view: (w, h) => ({ ox: w / 2, oy: h * 0.72, U: clamp(w / 5.2, 60, 92) }),
+    handles: () => { const s = state(), h = { d: polar(s.look, 1) }; if (t > beats[2].at) h.P = s.P; return h; },
+    onDrag(k, m, g) { user = { ...state() }; playing = false; sync();
+      if (k === "P") user.P = g.keepOut(m); else user.look = Math.atan2(m.y, m.x); update(); },
+    render(g) {
+      const s = state(), k = solve(s), on = (i, a, b) => ease((t - beats[i].at) / 1000, a, b);
+      const d = on(0, 0.4, 1.4), c = on(1, 0.2, 1.4), p = on(2, 0.2, 0.8), v = on(2, 1.2, 2.4), a = on(3, 0.3, 1.3);
+      g.cone({ ...s, beta: s.beta * c }, k.seen && p === 1);
+      // Both halves of beta, on the side away from v once v exists.
+      const q = -k.side, r = g.U * 1.3;
+      if (c > 0) {
+        g.arc(s.look, s.look + q * s.beta / 2 * c, r, "dim", 2, c);
+        g.arc(s.look, s.look - q * s.beta / 2 * c, r, "dim", 2, c * (1 - a));
+        g.label("b1", M(half), s.look + q * s.beta / 4, r + 18, on(1, 1, 1.8));
+        g.label("b2", M(half), s.look - q * s.beta / 4, r + 18, on(1, 1, 1.8) * (1 - on(2, 0, 0.5)));
+      }
+      if (a > 0) g.arc(s.look, s.look + k.diff * a, 46, "a", 3);
+      if (d > 0) g.arrow(polar(s.look, d), "d", g.hot === "d" ? 6 : 4);
+      if (v > 0) g.arrow(polar(k.va, k.dist * v), "v", 4, 1, 12 * v);
+      g.enemy(s.look, k.seen);
+      if (p > 0) g.player(s.P, g.hot === "P", p);
+      vectorLabels(g, s, k, { dO: ease(d, 0.6, 1), vO: ease(v, 0.6, 1), aO: ease(a, 0.6, 1), pO: p });
+    },
+  });
+  function update() {
+    let i = beats.length - 1; while (i && t < beats[i].at) i--;
+    const b = beats[i], u = (t - b.at) / b.ms;
+    if (i !== shown) { shown = i; formula.innerHTML = M(b.f); }
+    formula.style.opacity = i === 0 ? ease(u, 0.2, 0.4) : ease(u, 0, 0.1);
+    const gone = formula.querySelector(".gone"); if (gone) gone.style.opacity = 1 - 0.8 * ease(u, 0.5, 0.7);
+    const say = user && i >= 2 || t >= total ? b.end || b.say : b.say;
+    if (caption.textContent !== say) caption.textContent = say;
+    if (i === 6) { const k = solve(state());
+      verdict.innerHTML = `<span class="ca">${f2(k.cos)}</span> ${k.seen ? "≥" : "&lt;"} ${f2(k.limit)}, so the enemy ${k.seen ? "<b>sees</b> the player" : "doesn’t see the player"}`;
+    } else verdict.textContent = "";
+    root.querySelectorAll(".beat b").forEach((el, j) => { el.style.width = clamp((t - beats[j].at) / beats[j].ms, 0, 1) * 100 + "%"; });
+    stage.draw();
+  }
+  function sync() {
+    play.setAttribute("aria-label", playing ? "Pause" : "Play");
+    play.innerHTML = `<svg viewBox="0 0 18 18"><path d="${playing ? "M3 2h4v14H3zM11 2h4v14h-4z" : t >= total ? "M9 3V0L4 4.500l5 4.500V6a4.500 4.500 0 1 1-4.500 4.500H1.500A7.500 7.500 0 1 0 9 3z" : "M4 1.500v15l12-7.500z"}"/></svg>`;
+  }
+  play.onclick = () => { if (!playing) { user = null; if (t >= total) t = 0; } playing = !playing; sync(); update(); };
+  root.querySelectorAll(".beat").forEach((el, j) => { el.onclick = () => { user = null; t = still ? beats[j].at + beats[j].ms - 1 : beats[j].at; playing = !still; sync(); update(); }; });
+  if (still && !params.has("t")) t = beats[0].ms - 1;
+  sync(); update();
+  return (dt) => { if (!playing) return; t = Math.min(total, t + dt); if (t >= total) { playing = false; sync(); } update(); };
+}
+
+/* ================= B: the cosine as a shadow ================= */
+function VariantB(root) {
+  root.innerHTML = `<div></div><div class="formula" style="font-size:22px"></div><p class="caption"></p>`;
+  const [host, formula, caption] = root.children;
+  formula.innerHTML = `<div style="display:flex;gap:.55em;align-items:center;text-align:center">
+    ${M(`<mfrac><mrow>${dot}</mrow>${len(Vv)}</mfrac>${mo("=")}`)}
+    <div class="ca">${M(cosA)}<div class="num" id="n1"></div></div><div id="op" style="width:1em"></div>
+    <div>${M(cosB)}<div class="num" id="n2"></div></div></div>`;
+  const s = { look: 0, beta: 80 * RAD, P: polar(1.1, 1.15) };
+  let touched = still || params.has("still"), time = 0;
+  const stage = makeStage(host, {
+    height: 400,
+    view: (w, h) => { const U = Math.min(w * 0.31, 142); return { ox: w * 0.46, oy: h / 2, U }; },
+    handles: () => ({ P: s.P, d: polar(s.look, 1), b1: polar(s.look + s.beta / 2, 1), b2: polar(s.look - s.beta / 2, 1) }),
+    onDrag(k, m, g) { touched = true;
+      if (k === "P") s.P = g.keepOut(m);
+      else if (k === "d") s.look = Math.atan2(m.y, m.x);
+      else s.beta = 2 * clamp(Math.abs(wrap(Math.atan2(m.y, m.x) - s.look)), 10 * RAD, 85 * RAD);
+      update(); },
+    render(g) {
+      const k = solve(s), q = -k.side, at = (along, across) => { // coordinates along the look direction
+        const c = Math.cos(s.look), n = Math.sin(s.look); return { x: along * c - across * n, y: along * n + across * c }; };
+      const h = Math.sin(s.beta / 2), foot = at(k.cos, 0), tip = polar(k.va, 1);
+      g.cone(s, k.seen, 0.6);
+      // Circle of all directions; the cap past the mark is the visible part.
+      g.add(`<path d="${g.sector(s.look - s.beta / 2, s.look + s.beta / 2, g.U)}Z" fill="var(--cone)" opacity="${k.seen ? 0.6 : 0.3}"/>
+        <circle cx="${g.ox}" cy="${g.oy}" r="${g.U}" fill="none" stroke="var(--line)" stroke-width="2"/>`);
+      if (k.cos < 0) g.line(at(0, 0), at(-1, 0), "line", 2);
+      g.line(at(k.limit, h), at(k.limit, -h), "ink", 2.5);
+      g.line(tip, s.P, "v", 2, `stroke-dasharray="3 6" opacity=".8"`);
+      g.arrow(polar(s.look, 1), "d", 2.5);
+      g.line(at(0, 0), foot, "a", 9);
+      g.line(tip, foot, "a", 2, `stroke-dasharray="5 5"`);
+      g.arrow(tip, "v", 4);
+      for (const e of [1, -1]) { const p = g.px(polar(s.look + e * s.beta / 2, 1)), hot = g.hot === (e > 0 ? "b1" : "b2");
+        g.add(`<circle cx="${p.x}" cy="${p.y}" r="${hot ? 9 : 6}" fill="var(--ink)"/>`); }
+      g.enemy(s.look, k.seen); g.player(s.P, g.hot === "P");
+      const put = (key, m, p, o, cls) => { const c = g.px(p); g.labelAt(key, m, c.x, c.y, o, cls); }, px = 1 / g.U;
+      put("d", M(D), at(1 + 20 * px, q * 14 * px));
+      put("ca", M(cosA), at(k.cos / 2 + (Math.abs(k.cos) < 0.55 ? Math.sign(k.cos || 1) * 0.12 : 0), q * 28 * px), 1, "ca");
+      put("cb", M(cosB), at(k.limit + 8 * px, q * (h + 26 * px)));
+      put("P", M(mi("P")), polar(k.va, k.dist + 27 * px), 1, "cP");
+      put("v", M(Vv), polar(k.va + k.side * 0.27, 0.68));
+    },
+  });
+  function update() {
+    const k = solve(s);
+    root.querySelector("#n1").textContent = f2(k.cos); root.querySelector("#n2").textContent = f2(k.limit);
+    root.querySelector("#op").textContent = k.seen ? "≥" : "<";
+    const say = k.seen ? "The shadow reaches past the mark, so the enemy sees the player."
+      : k.cos < 0 ? "The shadow points backwards. The player is behind the enemy."
+      : "The shadow falls short of the mark, so the player is outside the view.";
+    if (caption.textContent !== say) caption.textContent = say;
+    stage.draw();
+  }
+  update();
+  return (dt) => { if (touched || stage.hot) return; time += dt / 1000;
+    s.P = polar(1.1 - Math.sin(time * 0.55) * 0.95, 1.15); update(); }; // idle until first touch
+}
+
+/* ================= C: step through the code ================= */
+function VariantC(root) {
+  const lines = [
+    { code: `v2 <span class="cv">v</span> = <span class="cP">P</span> - <span class="cE">E</span>;`, val: (s) => `(${f2(s.P.x)}, ${f2(s.P.y)})` },
+    { code: `float dist = length(<span class="cv">v</span>);`, val: (s, k) => f2(k.dist) },
+    { code: `float <span class="ca">cos_a</span> = dot(<span class="cd">d</span>, <span class="cv">v</span>) / dist;`, val: (s, k) => `${f2(k.cos * k.dist)} / ${f2(k.dist)} = ${f2(k.cos)}` },
+    { code: `return <span class="ca">cos_a</span> >= cos(beta / 2);`, val: (s, k) => `${f2(k.cos)} >= ${f2(k.limit)} is ${k.seen}` },
+  ];
+  root.innerHTML = `<div class="split"><div><div class="code"><div>bool can_see(v2 <span class="cE">E</span>, v2 <span class="cd">d</span>, v2 <span class="cP">P</span>, float beta)\n{</div>${
+    lines.map((l) => `<button>  ${l.code}<small></small></button>`).join("")}<div>}</div></div><button class="step"></button></div><div></div></div>`;
+  const rows = [...root.querySelectorAll(".code button")], step = root.querySelector(".step"), host = root.firstChild.lastChild;
+  const s = { look: 60 * RAD, beta: 70 * RAD, P: { x: -0.35, y: 1.95 } };
+  let cur = clamp(+(params.get("line") || 1) - 1, 0, 3), age = 1;
+  const stage = makeStage(host, {
+    height: 380,
+    view: (w, h) => ({ ox: w * 0.45, oy: h * 0.7, U: clamp(w / 4.4, 60, 96) }),
+    handles: () => ({ P: s.P, d: polar(s.look, 1) }),
+    onDrag(k, m, g) { if (k === "P") s.P = g.keepOut(m); else s.look = Math.atan2(m.y, m.x); update(); },
+    render(g) {
+      const k = solve(s), n = ease(age), O = (i) => (i > cur ? 0 : i === cur ? n : 1);
+      if (cur === 3) g.cone(s, k.seen, n);
+      if (cur >= 2) g.arc(s.look, s.look + k.diff * O(2), 46, "a", 3);
+      g.arrow(polar(s.look, 1), "d", g.hot === "d" ? 6 : 4);
+      g.arrow(polar(k.va, k.dist * O(0)), "v", 4, 1, 12);
+      if (cur === 1) { // dimension line beside v
+        const nrm = polar(k.va + k.side * Math.PI / 2, 24 / g.U), end = polar(k.va, k.dist * n);
+        const a = nrm, b = { x: end.x + nrm.x, y: end.y + nrm.y }, tk = polar(k.va + Math.PI / 2, 6 / g.U);
+        g.line(a, b, "ink", 2);
+        for (const p of [a, b]) g.line({ x: p.x - tk.x, y: p.y - tk.y }, { x: p.x + tk.x, y: p.y + tk.y }, "ink", 2);
+        const m = g.px({ x: end.x / 2 + nrm.x * 2.1, y: end.y / 2 + nrm.y * 2.1 });
+        g.labelAt("len", M(len(Vv)), m.x, m.y, n);
+      }
+      g.enemy(s.look, k.seen); g.player(s.P, g.hot === "P");
+      vectorLabels(g, s, k, { vO: cur === 1 ? 0 : O(0), aO: O(2) });
+    },
+  });
+  function update() {
+    const k = solve(s);
+    rows.forEach((r, i) => { r.classList.toggle("on", i === cur); r.lastChild.textContent = i <= cur ? "→ " + lines[i].val(s, k) : ""; });
+    step.textContent = cur === 3 ? "Start over" : "Next line"; stage.draw();
+  }
+  const go = (i) => { cur = i; age = still ? 1 : 0; update(); };
+  rows.forEach((r, i) => { r.onclick = () => go(i); });
+  step.onclick = () => go((cur + 1) % 4);
+  update();
+  return (dt) => { if (age < 1) { age = Math.min(1, age + dt / 700); stage.draw(); } };
+}
+
+/* ---- prototype switcher ---- */
+const variants = { A: ["Guided story", VariantA], B: ["Shadow", VariantB], C: ["Code stepper", VariantC] };
+const keys = Object.keys(variants);
+let key = keys.includes(params.get("variant")) ? params.get("variant") : "A", tick;
+function show(k) {
+  key = k; const old = document.getElementById("root"), root = old.cloneNode(false); old.replaceWith(root);
+  tick = variants[k][1](root);
+  document.querySelector(".switcher span").textContent = `${k} (${variants[k][0]})`;
+}
+function move(n) {
+  show(keys[(keys.indexOf(key) + n + keys.length) % keys.length]);
+  if (location.protocol.startsWith("http")) history.replaceState(null, "", `?variant=${key}`);
+}
+const [prev, next] = document.querySelectorAll(".switcher button");
+prev.onclick = () => move(-1); next.onclick = () => move(1);
+addEventListener("keydown", (e) => { if (e.target.closest("input,textarea,[contenteditable]")) return;
+  if (e.key === "ArrowLeft") move(-1); if (e.key === "ArrowRight") move(1); });
+addEventListener("message", (e) => { if (e.source === parent && e.data?.type === "course-visualization:theme")
+  document.documentElement.dataset.theme = e.data.theme; });
+if (params.get("theme")) document.documentElement.dataset.theme = params.get("theme");
+show(key);
+let last = performance.now();
+requestAnimationFrame(function loop(now) { tick(Math.min(50, now - last)); last = now; requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
