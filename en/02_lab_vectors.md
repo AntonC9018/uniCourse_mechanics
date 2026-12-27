@@ -351,6 +351,12 @@ This is done by computing the length of $` \vec{v} `$,
 which can be done by doing using the pythagorean theorem like discussed before.
 
 Then, just check that the distance is smaller than the max distance.
+
+<!-- <visualization src="01_detection_range.html" title="Detection Range"> -->
+
+[▶ Detection Range (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#enemy-detection)
+
+<!-- </visualization> -->
 </details>
 
 
@@ -368,6 +374,12 @@ aka **move** the enemy by $` \vec{v} `$, it is going to end up at the player's p
 
 The direction is just this vector normalized:
 $` \hat{d} = \frac{\vec{v}}{|\vec{v}|} `$
+
+<!-- <visualization src="01_direction_to_player.html" title="Direction to the Player"> -->
+
+[▶ Direction to the Player (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#in-what-direction-does-the-enemy-need-to-move-to-reach-the-player)
+
+<!-- </visualization> -->
 </details>
 
 ---
@@ -506,6 +518,13 @@ In case it isn't, only then should it be set to $` 5 `$.
 
 Next, find the unit vector pointing in the same direction as $` \vec{v} `$.
 Next, rescale that vector to $` 5 `$.
+
+<!-- <visualization src="01_speed_cap.html" title="Capping the Speed"> -->
+
+[▶ Capping the Speed (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#capping-the-speed-of-an-object)
+
+<!-- </visualization> -->
+
 
 Expressed as a function:
 ```cpp

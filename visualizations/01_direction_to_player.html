@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Direction to the Player</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(7, auto); column-gap: 10px; align-items: baseline; }
+    .formula .value { font-size: 18px; align-self: center; }
+    .formula > :nth-child(9), .formula > :nth-child(11) { align-self: center; } /* operators between the numbers */
+    .formula > :nth-child(7n + 6), .formula > :nth-child(7n) { margin-left: 14px; }
+    @media (max-width: 480px) { .formula { column-gap: 4px; } .formula .value { font-size: 16px; } .formula .term { padding: 2px; }
+      .formula > :nth-child(7n + 6), .formula > :nth-child(7n) { margin-left: 5px; } }
+    @media (max-width: 350px) { .formula { column-gap: 1px; } .formula .value { font-size: 14px; } }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, add, polar, format } = Diagram;
+
+      // walk: how far along v the enemy's copy is, from 0 (at E) to 1 (at P)
+      const state = { enemy: { x: -1.6, y: -0.7 }, player: { x: 1.3, y: 0.8 }, walk: 1 };
+      function solve() {
+        const v = add(state.player, state.enemy, -1), length = Math.hypot(v.x, v.y);
+        return { v, length, angle: Math.atan2(v.y, v.x), d: { x: v.x / length, y: v.y / length } };
+      }
+
+      const E = m.id("E", "c-enemy"), P = m.id("P", "c-player"), v = m.vector("v", "c-v"), d = m.unitVector("d", "c-d");
+      const lengthV = m.length(v, "c-v");
+      const TERMS = {
+        P: { name: "Player position P", parts: ["P"], formula: P, text: `Where the enemy wants to get.` },
+        E: { name: "Enemy position E", parts: ["E"], formula: E, text: `Where the enemy is now.` },
+        v: { name: "Vector v", parts: ["v", "E", "P"], formula: v + m.op("=") + P + m.op("−") + E,
+          text: `The whole way from the enemy to the player. Moving the enemy by ${m.render(v)} puts it right on the player.` },
+        lengthV: { name: "Length of v", parts: ["v"], formula: lengthV, text: `The distance between them.` },
+        d: { name: "Direction d", parts: ["d"], formula: d + m.op("=") + m.frac(v, lengthV),
+          text: `The same way, but always 1 long: the distance is divided out. Multiply it by a speed to get a velocity.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("P", P) + m.render(m.op("−")) + term("E", E) + m.render(m.op("=")) + term("v", v) + term("lengthV", lengthV) + term("d", d) +
+          m.column("px", "py") + m.render(m.op("−")) + m.column("ex", "ey") + m.render(m.op("=")) + m.column("vx", "vy") + value("length") + m.column("dx", "dy"),
+        values() {
+          const k = solve(), { player, enemy } = state;
+          return { px: format(player.x), py: format(player.y), ex: format(enemy.x), ey: format(enemy.y),
+            vx: format(k.v.x), vy: format(k.v.y), length: format(k.length), dx: format(k.d.x), dy: format(k.d.y) };
+        },
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
+        draw,
+        fades: { copy: () => state.walk < 1 },
+        // A copy of the enemy walks along v.
+        intro(t) { state.walk = t; },
+      });
+
+      function draw(g, show, { copy }) {
+        const k = solve(), e = g.toPixel(state.enemy), tip = add(state.enemy, k.d);
+        g.grid();
+        g.add(`<circle cx="${e.x}" cy="${e.y}" r="${g.unit}" fill="none" stroke="var(--d)" stroke-width="1.5" stroke-dasharray="3 5" opacity="${0.7 * show.d}"/>`);
+        g.arrow(state.enemy, state.player, "v", { width: 3, head: 13, gap: PLAYER_RADIUS + 3, opacity: show.v });
+        g.arrow(state.enemy, tip, "d", { width: 6, head: 17, opacity: show.d });
+        g.enemy(state.enemy, k.angle, k.angle, { opacity: show.E });
+        g.player(state.player, { opacity: show.P });
+        if (copy > 0.02) g.enemy(add(state.enemy, k.v, state.walk), k.angle, k.angle, { opacity: 0.6 * copy });
+
+        g.block(state.enemy, ENEMY_RADIUS);
+        g.block(state.player, PLAYER_RADIUS);
+        const beside = (r, gap) => [1, -1].map((side) => ({ at: add(state.enemy, polar(k.angle, r)), toward: k.angle + side * Math.PI / 2, gap }));
+        g.label("d", d, [...beside(0.8, 9), ...beside(1, 9), ...beside(0.65, 9)], { opacity: show.d });
+        g.label("v", v, [0.5, 0.6, 0.7].flatMap((s) => beside(Math.max(1.25, 1 + (k.length - 1) * s), 6)), { opacity: show.v });
+        g.label("E", m.id("E"), [Math.PI, 2.4, -2.4, 1.7, -1.7].map((a) => ({ at: state.enemy, toward: k.angle + a, gap: ENEMY_RADIUS + 3 })), { color: "c-enemy", opacity: show.E });
+      }
+
+      /* Points */
+      const clearance = ENEMY_RADIUS + PLAYER_RADIUS + 28;
+      const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
+      const point = (name, key, other, radius, suggest) => {
+        const move = (p) => {
+          state.walk = 1;
+          state[key] = figure.keepInside(p, { margin: radius + 8, clearance, other: state[other] });
+        };
+        handle({
+          name, color: key, suggest, min: -5, max: 5, position: () => state[key],
+          drag: move, key: (x, y) => move(add(state[key], { x, y }, 0.1)),
+          describe: () => ({ value: state[key].x, text: place(state[key]) }),
+        });
+      };
+      point("Enemy position", "enemy", "player", ENEMY_RADIUS, false);
+      point("Player position", "player", "enemy", PLAYER_RADIUS, true);
+
+      start();
+    })();
+  </script>
+</body>
+</html>
