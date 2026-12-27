@@ -18,7 +18,7 @@
   <script>
     (() => {
       const { math: m, add, clamp, format } = Diagram;
-      const LARGEST = 5, SHORTEST = 0.6, ZERO = { x: 0, y: 0 };
+      const LARGEST = 4, SHORTEST = 0.6, UP = 6.3, DOWN = 3.9, ZERO = { x: 0, y: 0 };
 
       // grow: how far the opening has drawn the squares
       const state = { v: { x: 3, y: 2 }, grow: 1 };
@@ -63,7 +63,8 @@
           const { x, y } = state.v;
           return { area: format(x * x + y * y), xx: format(x * x), yy: format(y * y), length: format(Math.hypot(x, y)) };
         },
-        frame: () => Object.values(squares()).flat(),
+        // Shifted for vectors that point up and right, with room for their squares.
+        view(w, h) { const unit = h / (UP + DOWN + 0.3); return { ox: w / 2 - 1.5 * unit, oy: (UP + 0.15) * unit, unit }; },
         draw,
         intro(t) { state.grow = t; },
       });
@@ -99,7 +100,10 @@
 
       const moveTip = (p) => {
         const q = figure.keepInside(p, { margin: 12, clearance: 0 });
-        const next = { x: clamp(q.x, -LARGEST, LARGEST), y: clamp(q.y, -LARGEST, LARGEST) };
+        const x = clamp(q.x, -LARGEST, LARGEST), y = clamp(q.y, -LARGEST, LARGEST);
+        // Shorter if a square would leave the figure: the big one lies on the side of v, the one on x on the other.
+        const [ahead, behind] = y < 0 ? [DOWN, UP] : [UP, DOWN];
+        const fit = Math.min(1, ahead / (Math.abs(x) + Math.abs(y)), behind / Math.abs(x)), next = { x: x * fit, y: y * fit };
         state.grow = 1;
         if (Math.hypot(next.x, next.y) >= SHORTEST) state.v = next;
       };

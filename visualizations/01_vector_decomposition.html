@@ -39,7 +39,8 @@
         formula: (term, value) => term("v", v) + m.render(m.op("=")) + m.column(term("vx", vx), term("vy", vy)) + m.render(m.op("=")) +
           m.column(value("x", { color: "c-d", widest: "0.00" }), value("y", { color: "c-a", widest: "0.00" })),
         values: () => ({ x: format(state.v.x), y: format(state.v.y) }),
-        frame: () => [ZERO, state.v],
+        // Most of the room is for vectors that point up and right.
+        view: (w, h) => ({ ox: w * 0.4, oy: h * 0.76, unit: Math.min(w / 6, h / 4.8) }),
         draw,
         intro(t) { state.split = t; },
       });

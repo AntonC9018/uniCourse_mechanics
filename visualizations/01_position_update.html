@@ -46,7 +46,8 @@
           const { P: p, v: u } = state, n = after(1);
           return { nx: format(n.x), ny: format(n.y), px: format(p.x), py: format(p.y), vx: format(u.x), vy: format(u.y) };
         },
-        frame: (held) => [ZERO, state.P, after(held ? 1 : LATER)],
+        // Most of the room is for movement up and right.
+        view: (w, h) => ({ ox: w * 0.18, oy: h * 0.76, unit: Math.min(w / 7.6, h / 4.8) }),
         draw,
         fades: { copy: () => state.walk < 1, legs: (focus) => focus === "P", sums: (focus) => focus === "plus" },
         // The character makes one update.

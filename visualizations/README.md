@@ -38,7 +38,6 @@ Keep the asset links literal, because the site hashes them, and keep this script
 - The comment above `scene()` lists every option; `create()` has the drawing functions.
 - `drag`, `key` and `intro` only change the state. The builder redraws and stops the intro.
 - Call `start()` last: it draws the first frame, so everything `draw` uses must exist by then.
-- `frame` instead of `view` keeps the given points centered and zooms to fit them.
 - For a circle with a draggable radius, use `Diagram.radiusControl()`; `01_speed_cap.html` has one.
 - Scene-specific layout goes in a `<style>` in the head. Reference each scene from a lesson.
 - Give the handle worth trying first `suggest: true`: the site shows new readers how to drag it.
