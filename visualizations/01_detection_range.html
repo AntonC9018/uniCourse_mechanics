@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Detection Range</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 18px; }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, add, format } = Diagram;
+      const state = { enemy: { x: -0.6, y: 0 }, player: { x: 1.9, y: 0.5 }, range: { radius: 1.5, angle: 2.2 } };
+      function solve() {
+        const v = add(state.player, state.enemy, -1), distance = Math.hypot(v.x, v.y);
+        return { angle: Math.atan2(v.y, v.x), distance, near: distance <= state.range.radius };
+      }
+
+      const v = m.vector("v", "c-v"), lengthV = m.length(v, "c-v"), r = m.id("r", "c-a");
+      const square = (axis) => `<msubsup class="c-v"><mi>v</mi><mi>${axis}</mi><mn>2</mn></msubsup>`;
+      const TERMS = {
+        lengthV: { name: "Length of v", parts: ["v"], formula: lengthV + m.op("=") + `<msqrt>${square("x")}<mo>+</mo>${square("y")}</msqrt>`,
+          text: `${m.render(v)} goes from the enemy to the player, so its length is the distance between them.` },
+        compare: { name: "Comparison", parts: ["v", "r"], formula: lengthV + m.op("≤") + r,
+          text: `The player is close enough when the distance is not more than the range.` },
+        r: { name: "Range r", parts: ["r"], formula: r,
+          text: `How far the enemy can notice the player. All points at this distance form a circle.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("lengthV", lengthV) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("r", r) +
+          value("distance", { color: "c-v", widest: "0.00" }) + value("sign", { color: "op", widest: "≤" }) + value("range", { color: "c-a", widest: "0.00" }),
+        values() {
+          const k = solve();
+          return { distance: format(k.distance), sign: k.near ? "≤" : ">", range: format(state.range.radius) };
+        },
+        verdict: () => solve().near ? "Inside the circle: close enough." : "Outside the circle: too far.",
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
+        draw,
+        fades: { glow: () => solve().near },
+        // The player walks into the circle.
+        intro(t) { state.player = { x: 1.9 - 1.4 * t, y: 0.5 }; },
+      });
+
+      const { figure, handle, start } = scene;
+      const range = Diagram.radiusControl(scene, { circle: state.range, center: () => state.enemy, name: "Range", min: 0.9, max: 2.2, step: 0.1 });
+
+      function draw(g, show, { glow }) {
+        const k = solve();
+        g.grid();
+        range.draw({ opacity: show.r, glow });
+        g.arrow(state.enemy, state.player, "v", { width: 4, head: 15, gap: PLAYER_RADIUS + 3, opacity: show.v });
+        g.enemy(state.enemy, k.angle);
+        g.player(state.player, { ring: glow });
+
+        g.block(state.enemy, ENEMY_RADIUS);
+        g.block(state.player, PLAYER_RADIUS + 6);
+        g.label("v", v, g.beside(state.enemy, state.player), { opacity: show.v });
+        range.label(r, show.r);
+        g.label("E", m.id("E"), [Math.PI, 2.4, -2.4, 1.7, -1.7].map((a) => ({ at: state.enemy, toward: k.angle + a, gap: ENEMY_RADIUS + 3 })), { color: "c-enemy" });
+      }
+
+      /* Points */
+      const clearance = ENEMY_RADIUS + PLAYER_RADIUS + 28;
+      const moveEnemy = (p) => { state.enemy = figure.keepInside(p, { margin: ENEMY_RADIUS + 8, clearance, other: state.player }); };
+      const movePlayer = (p) => { state.player = figure.keepInside(p, { margin: PLAYER_RADIUS + 8, clearance, other: state.enemy }); };
+      const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
+      handle({
+        name: "Enemy position", color: "enemy", min: -5, max: 5, position: () => state.enemy,
+        drag: moveEnemy, key: (x, y) => moveEnemy(add(state.enemy, { x, y }, 0.1)),
+        describe: () => ({ value: state.enemy.x, text: place(state.enemy) }),
+      });
+      range.addHandle();
+      handle({
+        name: "Player position", color: "player", suggest: true, min: -5, max: 5, position: () => state.player,
+        drag: movePlayer, key: (x, y) => movePlayer(add(state.player, { x, y }, 0.1)),
+        describe: () => ({ value: state.player.x, text: `${place(state.player)}, ${solve().near ? "in range" : "out of range"}` }),
+      });
+
+      start();
+    })();
+  </script>
+</body>
+</html>

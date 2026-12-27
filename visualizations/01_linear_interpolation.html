@@ -4,365 +4,105 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Linear Interpolation (Lerp)</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(7, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 3px; font-size: 19px; } .formula > :nth-child(13) { margin-right: 4px; } /* the value of p */
+      .formula .value { font-size: 16px; } .formula .column { padding: 1px .72em; } .formula .term { padding: 2px; } }
+    @media (max-width: 350px) { .formula { column-gap: 0; } .formula .value { font-size: 13.5px; } }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Interactive linear interpolation between start S and end E"></canvas>
-      <div class="viz-hint">Drag S or E, scrub p = t / t₀, or press Play</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <div class="viz-group">
-          <button type="button" class="viz-btn primary" id="btnPlay">Play</button>
-          <button type="button" class="viz-btn" id="btnReset">Reset</button>
-        </div>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">p = t / t₀</span>
-          <input type="range" id="rngP" min="0" max="1" step="0.01" value="0.35" />
-          <span class="viz-val" id="valP">0.35</span>
-        </div>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Duration t₀</span>
-          <input type="range" id="rngDur" min="0.5" max="4.0" step="0.5" value="2.0" />
-          <span class="viz-val" id="valDur">2.0 s</span>
-        </div>
-        <div class="viz-group">
-          <button type="button" class="viz-btn active" id="modeVec">S + p(E − S)</button>
-          <button type="button" class="viz-btn" id="modeBlend">(1 − p)S + pE</button>
-        </div>
-      </div>
-      <div class="viz-formula" id="outFormula">g(0.35) = S + 0.35 · (E − S) = (-0.55, 0.90)</div>
-      <div class="viz-readouts">
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Start S (p = 0)</span>
-          <span class="viz-stat-v" id="outS">(-3.00, -1.00)</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">End E (p = 1)</span>
-          <span class="viz-stat-v" id="outE">(4.00, 2.50)</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Position g(p)</span>
-          <span class="viz-stat-v" id="outPos">(-0.55, 0.23)</span>
-        </div>
-        <div class="viz-stat">
-          <span class="viz-stat-k">Elapsed Time t</span>
-          <span class="viz-stat-v" id="outT">0.70 / 2.00 s</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const btnPlay = document.getElementById("btnPlay");
-      const btnReset = document.getElementById("btnReset");
-      const rngP = document.getElementById("rngP");
-      const valP = document.getElementById("valP");
-      const rngDur = document.getElementById("rngDur");
-      const valDur = document.getElementById("valDur");
-      const modeVec = document.getElementById("modeVec");
-      const modeBlend = document.getElementById("modeBlend");
-      const outFormula = document.getElementById("outFormula");
-      const outS = document.getElementById("outS");
-      const outE = document.getElementById("outE");
-      const outPos = document.getElementById("outPos");
-      const outT = document.getElementById("outT");
+      const { math: m, add, clamp, format } = Diagram;
+      const POINT = 13; // px, radius of S and E
 
-      let S = { x: -3.0, y: -1.0 };
-      let E = { x: 3.5, y: 2.5 };
-      let p = 0.35;
-      let dur = 2.0;
-      let mode = "vec"; // "vec" | "blend"
-      let playing = false;
-      let rafId = null;
-      let lastTs = 0;
-      let dragTarget = null;
-      let hoverTarget = null;
+      const state = { S: { x: -1.9, y: -0.7 }, E: { x: 1.9, y: 0.8 }, p: 0.7 };
+      const way = () => add(state.E, state.S, -1);
+      const position = () => add(state.S, way(), state.p);
 
-      function stopPlay() {
-        playing = false;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        btnPlay.textContent = "Play";
-      }
+      const S = m.id("S", "c-a"), E = m.id("E", "c-d"), p = m.id("p"), g = m.id("g", "c-player") + m.paren(p);
+      const rest = m.paren("<mn>1</mn>" + m.op("−") + p);
+      const TERMS = {
+        g: { name: "Position g of p", parts: ["g"], formula: g,
+          text: `Where the object is drawn when it has covered the portion ${m.render(p)} of the way.` },
+        rest: { name: "Weight of S", parts: ["S"], formula: "<mn>1</mn>" + m.op("−") + p,
+          text: `How much of ${m.render(S)} is left in the mix: all of it at the start, nothing at the end.` },
+        S: { name: "Start S", parts: ["S"], formula: m.id("g", "c-player") + m.paren("<mn>0</mn>") + m.op("=") + S, text: `Where the movement starts.` },
+        sum: { name: "Sum", parts: ["g", "S", "E", "done"], formula: S + m.op("+") + p + m.op("·") + m.paren(E + m.op("−") + S),
+          text: `The same sum, rearranged: start at ${m.render(S)} and go the portion ${m.render(p)} of the way to ${m.render(E)}.` },
+        p: { name: "Portion p", parts: ["done", "E"], formula: p + m.op("=") + m.frac(m.id("t"), "<msub><mi>t</mi><mn>0</mn></msub>"),
+          text: `The time that has passed, as a portion of the whole time. It goes from 0 to 1.` },
+        E: { name: "End E", parts: ["E"], formula: m.id("g", "c-player") + m.paren("<mn>1</mn>") + m.op("=") + E, text: `Where the movement ends.` },
+      };
 
-      function getView(w, h) {
-        const scale = Math.min(w / 11.5, h / 8);
-        return { ox: w * 0.5, oy: h * 0.55, scale };
-      }
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("g", g) + m.render(m.op("=")) + term("rest", rest) + term("S", S) + term("sum", m.op("+")) + term("p", p) + term("E", E) +
+          point("g", "c-player") + m.render(m.op("=")) + value("rest", { widest: "0.00" }) + point("s", "c-a") + m.render(m.op("+")) + value("p", { widest: "0.00" }) + point("e", "c-d"),
+        values() {
+          const q = position(), { S: s, E: e } = state;
+          return { gx: format(q.x), gy: format(q.y), rest: format(1 - state.p), sx: format(s.x), sy: format(s.y), p: format(state.p), ex: format(e.x), ey: format(e.y) };
+        },
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
+        draw,
+        intro(t) { state.p = 0.7 * t; },
+      });
 
-      function worldToScreen(wx, wy, view) {
-        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
-      }
+      function draw(g, show) {
+        const q = position(), { S: s, E: e, p: portion } = state, v = way(), angle = Math.atan2(v.y, v.x);
+        g.grid();
+        g.line(s, e, "dim", 2, `stroke-dasharray="4 5" opacity=".7"`);
+        g.line(s, q, "player", 5, `stroke-linecap="round" opacity="${show.done}"`);
 
-      function screenToWorld(sx, sy, view) {
-        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
-      }
-
-      function curPos() {
-        return {
-          x: S.x + p * (E.x - S.x),
-          y: S.y + p * (E.y - S.y),
+        // The ring around each end is as full as its weight.
+        const end = (at, color, weight, opacity) => {
+          const c = g.toPixel(at), top = Math.PI / 2;
+          const ring = weight > 0.999 ? `<circle cx="${c.x}" cy="${c.y}" r="${POINT}" />` : weight > 0.001 ? `<path d="${g.arcPath(top, top - weight * 2 * Math.PI, POINT, at)}"/>` : "";
+          g.add(`<g opacity="${opacity}" fill="none" stroke="var(--${color})" stroke-width="4">
+            <circle cx="${c.x}" cy="${c.y}" r="${POINT}" fill="var(--bg)" stroke-opacity=".25"/>${ring}
+            <circle cx="${c.x}" cy="${c.y}" r="4" fill="var(--${color})" stroke="none"/></g>`);
         };
+        end(s, "a", 1 - portion, show.S);
+        end(e, "d", portion, show.E);
+        const c = g.toPixel(q);
+        g.add(`<circle cx="${c.x}" cy="${c.y}" r="9" fill="var(--player)" stroke="var(--bg)" stroke-width="2" opacity="${show.g}"/>`);
+
+        g.block(s, POINT + 2);
+        g.block(e, POINT + 2);
+        g.block(q, 10);
+        const around = (at, base, gap) => [0, 0.8, -0.8, 1.5, -1.5].map((a) => ({ at, toward: base + a, gap }));
+        g.label("S", S, around(s, angle + Math.PI, POINT + 5), { opacity: show.S });
+        g.label("E", E, around(e, angle, POINT + 5), { opacity: show.E });
+        g.label("g", m.id("g", "c-player") + m.paren(m.id("p")), [1, -1].flatMap((side) => [12, 22].map((gap) => ({ at: q, toward: angle + side * Math.PI / 2, gap }))), { opacity: show.g });
       }
 
-      function syncUI() {
-        const pos = curPos();
-        rngP.value = p.toFixed(2);
-        valP.textContent = V.fmt(p);
-        valDur.textContent = `${dur.toFixed(1)} s`;
-        outS.textContent = `(${V.fmt(S.x)}, ${V.fmt(S.y)})`;
-        outE.textContent = `(${V.fmt(E.x)}, ${V.fmt(E.y)})`;
-        outPos.textContent = `(${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
-        outT.textContent = `${V.fmt(p * dur)} / ${V.fmt(dur)} s`;
-        if (mode === "vec") {
-          outFormula.textContent =
-            `g(${V.fmt(p)}) = S + ${V.fmt(p)}·(E − S) = (${V.fmt(S.x)}, ${V.fmt(S.y)}) + ${V.fmt(p)}·(${V.fmt(E.x - S.x)}, ${V.fmt(E.y - S.y)}) = (${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
-        } else {
-          outFormula.textContent =
-            `g(${V.fmt(p)}) = ${V.fmt(1 - p)}·S + ${V.fmt(p)}·E = (${V.fmt((1 - p) * S.x)}, ${V.fmt((1 - p) * S.y)}) + (${V.fmt(p * E.x)}, ${V.fmt(p * E.y)}) = (${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
-        }
-      }
-
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        const view = getView(w, h);
-        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P);
-
-        const o = worldToScreen(0, 0, view);
-        const sPt = worldToScreen(S.x, S.y, view);
-        const ePt = worldToScreen(E.x, E.y, view);
-        const pos = curPos();
-        const curPt = worldToScreen(pos.x, pos.y, view);
-
-        // Full segment S -> E
-        ctx.save();
-        ctx.setLineDash([6, 5]);
-        ctx.strokeStyle = P.textMuted;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(sPt.x, sPt.y);
-        ctx.lineTo(ePt.x, ePt.y);
-        ctx.stroke();
-
-        // Quarter tick dots along the segment
-        for (const q of [0.25, 0.5, 0.75]) {
-          const qp = worldToScreen(S.x + q * (E.x - S.x), S.y + q * (E.y - S.y), view);
-          ctx.fillStyle = P.textMuted;
-          ctx.beginPath();
-          ctx.arc(qp.x, qp.y, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-
-        if (mode === "vec") {
-          // Full vector v = E - S faint
-          V.drawArrow(ctx, sPt.x, sPt.y, ePt.x, ePt.y, {
-            color: P.purple,
-            width: 2.2,
-            alpha: 0.35,
-            label: "v = E − S",
-            labelSide: 1,
-            labelOffset: 22,
-            labelT: 0.78,
-          });
-          // Scaled p * v
-          if (p > 0.02) {
-            V.drawArrow(ctx, sPt.x, sPt.y, curPt.x, curPt.y, {
-              color: P.amber,
-              width: 3.8,
-              label: `${V.fmt(p)}·v`,
-              labelSide: -1,
-              labelOffset: 22,
-            });
-          }
-        } else {
-          // Weighted combination: (1-p)S and pE from origin
-          const wS = worldToScreen((1 - p) * S.x, (1 - p) * S.y, view);
-          const wE = worldToScreen(p * E.x, p * E.y, view);
-          V.drawArrow(ctx, o.x, o.y, sPt.x, sPt.y, { color: P.blue, width: 1.8, alpha: 0.28 });
-          V.drawArrow(ctx, o.x, o.y, ePt.x, ePt.y, { color: P.green, width: 1.8, alpha: 0.28 });
-          if (1 - p > 0.02) {
-            V.drawArrow(ctx, o.x, o.y, wS.x, wS.y, {
-              color: P.blue,
-              width: 3,
-              label: `${V.fmt(1 - p)}·S`,
-              labelSide: 1,
-              labelOffset: 20,
-            });
-          }
-          if (p > 0.02) {
-            V.drawArrow(ctx, wS.x, wS.y, curPt.x, curPt.y, {
-              color: P.green,
-              width: 3,
-              label: `${V.fmt(p)}·E`,
-              labelSide: -1,
-              labelOffset: 20,
-            });
-          }
-          V.drawArrow(ctx, o.x, o.y, curPt.x, curPt.y, {
-            color: P.amber,
-            width: 2.6,
-            dash: [5, 4],
-          });
-        }
-
-        // Interpolated object dot
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(curPt.x, curPt.y, 10, 0, Math.PI * 2);
-        ctx.fillStyle = P.amber;
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = P.handleRing;
-        ctx.stroke();
-        ctx.restore();
-
-        // Handles S and E
-        V.drawHandle(ctx, sPt.x, sPt.y, {
-          color: P.blue,
-          radius: 8,
-          hover: hoverTarget === "S",
-          active: dragTarget === "S",
+      /* Points */
+      const place = (q) => `x ${format(q.x)}, y ${format(q.y)}`;
+      for (const [name, key, color, other] of [["Start", "S", "a", "E"], ["End", "E", "d", "S"]]) {
+        const move = (q) => {
+          const next = figure.keepInside(q, { margin: POINT + 8, clearance: 90, other: state[other] });
+          // In a corner there may be no room to keep them apart.
+          if (Math.hypot(next.x - state[other].x, next.y - state[other].y) * figure.unit > 60) state[key] = next;
+        };
+        handle({
+          name, color, min: -5, max: 5, position: () => state[key],
+          drag: move, key: (x, y) => move(add(state[key], { x, y }, 0.1)),
+          describe: () => ({ value: state[key].x, text: place(state[key]) }),
         });
-        V.drawBadge(ctx, "S", sPt.x, sPt.y - 20, { color: P.blue });
-
-        V.drawHandle(ctx, ePt.x, ePt.y, {
-          color: P.green,
-          radius: 8,
-          hover: hoverTarget === "E",
-          active: dragTarget === "E",
-        });
-        V.drawBadge(ctx, "E", ePt.x, ePt.y - 20, { color: P.green });
-      });
-
-      function hitTest(pos) {
-        const view = getView(stage.width, stage.height);
-        const sPt = worldToScreen(S.x, S.y, view);
-        const ePt = worldToScreen(E.x, E.y, view);
-        if (Math.hypot(pos.x - sPt.x, pos.y - sPt.y) <= 22) return "S";
-        if (Math.hypot(pos.x - ePt.x, pos.y - ePt.y) <= 22) return "E";
-        return null;
       }
-
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          const hit = hitTest(pos);
-          if (!hit) return false;
-          dragTarget = hit;
-          canvas.style.cursor = "grabbing";
-          stage.redraw();
-          return true;
-        },
-        onDrag(pos) {
-          const wp = screenToWorld(pos.x, pos.y, getView(stage.width, stage.height));
-          const cx = Math.max(-5, Math.min(5, Math.round(wp.x * 4) / 4));
-          const cy = Math.max(-3.2, Math.min(3.5, Math.round(wp.y * 4) / 4));
-          if (dragTarget === "S") {
-            S.x = cx;
-            S.y = cy;
-          } else if (dragTarget === "E") {
-            E.x = cx;
-            E.y = cy;
-          }
-          syncUI();
-          stage.redraw();
-        },
-        onUp() {
-          dragTarget = null;
-          canvas.style.cursor = hoverTarget ? "grab" : "default";
-          stage.redraw();
-        },
-        onHover(pos) {
-          const hit = hitTest(pos);
-          if (hit !== hoverTarget) {
-            hoverTarget = hit;
-            canvas.style.cursor = hit ? "grab" : "default";
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hoverTarget = null;
-          canvas.style.cursor = "default";
-          stage.redraw();
-        },
+      handle({
+        name: "Portion", color: "player", suggest: true, min: 0, max: 100, position,
+        drag(q) { const v = way(), d = add(q, state.S, -1); state.p = clamp((d.x * v.x + d.y * v.y) / (v.x ** 2 + v.y ** 2), 0, 1); },
+        key(x, y) { state.p = clamp(state.p + (x + y) * 0.05, 0, 1); },
+        describe: () => ({ value: state.p * 100, text: `${Math.round(state.p * 100)}% of the way` }),
       });
 
-      function tick(ts) {
-        rafId = null;
-        if (!playing) return;
-        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
-        lastTs = ts;
-        p += dt / dur;
-        if (p >= 1) {
-          p = 1;
-          stopPlay();
-        }
-        syncUI();
-        stage.redraw();
-        if (playing) rafId = requestAnimationFrame(tick);
-      }
-
-      btnPlay.addEventListener("click", () => {
-        if (playing) {
-          stopPlay();
-        } else {
-          stopPlay();
-          if (p >= 0.99) p = 0;
-          playing = true;
-          lastTs = 0;
-          btnPlay.textContent = "Pause";
-          rafId = requestAnimationFrame(tick);
-        }
-      });
-
-      btnReset.addEventListener("click", () => {
-        stopPlay();
-        S = { x: -3.0, y: -1.0 };
-        E = { x: 3.5, y: 2.5 };
-        p = 0.35;
-        dur = 2.0;
-        rngDur.value = "2.0";
-        syncUI();
-        stage.redraw();
-      });
-
-      rngP.addEventListener("input", () => {
-        stopPlay();
-        p = parseFloat(rngP.value);
-        syncUI();
-        stage.redraw();
-      });
-
-      rngDur.addEventListener("input", () => {
-        dur = parseFloat(rngDur.value);
-        syncUI();
-      });
-
-      modeVec.addEventListener("click", () => {
-        mode = "vec";
-        modeVec.classList.add("active");
-        modeBlend.classList.remove("active");
-        syncUI();
-        stage.redraw();
-      });
-
-      modeBlend.addEventListener("click", () => {
-        mode = "blend";
-        modeBlend.classList.add("active");
-        modeVec.classList.remove("active");
-        syncUI();
-        stage.redraw();
-      });
-
-      syncUI();
+      start();
     })();
   </script>
 </body>

@@ -4,342 +4,89 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Direction × Speed = Velocity</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 14px; }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Unit direction vector scaled by speed"></canvas>
-      <div class="viz-hint">Drag direction on the unit circle or adjust Speed s</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Speed s</span>
-          <input type="range" id="rngSpeed" min="0" max="5" step="0.1" value="5.0" />
-          <span class="viz-val" id="valSpeed">5.0</span>
-        </div>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Angle θ</span>
-          <input type="range" id="rngAngle" min="-180" max="180" step="1" value="53" />
-          <span class="viz-val" id="valAngle">53°</span>
-        </div>
-        <div class="viz-group">
-          <button type="button" class="viz-btn primary" id="btnScale">Animate Scaling</button>
-          <button type="button" class="viz-btn" data-preset="2,0">(2, 0)</button>
-          <button type="button" class="viz-btn" data-preset="0,3">(0, 3)</button>
-          <button type="button" class="viz-btn" data-preset="3,4">(3, 4)</button>
-        </div>
-      </div>
-      <div class="viz-readouts">
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Direction d̂ (|d̂| = 1)</span>
-          <span class="viz-stat-v" id="outDir">(0.60, 0.80)</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Speed Scalar s</span>
-          <span class="viz-stat-v" id="outSpeed">5.00</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">Velocity v = s · d̂</span>
-          <span class="viz-stat-v" id="outVel">(3.00, 4.00)</span>
-        </div>
-        <div class="viz-stat">
-          <span class="viz-stat-k">Check |v|</span>
-          <span class="viz-stat-v" id="outLen">5.00</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const rngSpeed = document.getElementById("rngSpeed");
-      const valSpeed = document.getElementById("valSpeed");
-      const rngAngle = document.getElementById("rngAngle");
-      const valAngle = document.getElementById("valAngle");
-      const btnScale = document.getElementById("btnScale");
-      const outDir = document.getElementById("outDir");
-      const outSpeed = document.getElementById("outSpeed");
-      const outVel = document.getElementById("outVel");
-      const outLen = document.getElementById("outLen");
+      const { math: m, add, clamp, wrapAngle, polar, format } = Diagram;
+      const SLOWEST = 0.4, FASTEST = 6, ZERO = { x: 0, y: 0 };
 
-      let angleRad = Math.atan2(4, 3);
-      let speed = 5.0;
-      let animScale = 1.0; // multiplier for scaling animation
-      let animating = false;
-      let animStart = 0;
-      let rafId = null;
-      let dragMode = null; // "dir" | "vel"
-      let hoverMode = null;
+      const state = { angle: 0.6, speed: 2.2 };
+      const velocity = () => polar(state.angle, state.speed);
 
-      function stopAnim() {
-        animating = false;
-        animScale = 1;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      }
+      const v = m.vector("v", "c-v"), d = m.unitVector("d", "c-d"), s = m.id("s", "c-a");
+      const TERMS = {
+        v: { name: "Velocity v", parts: ["v"], formula: v + m.op("=") + s + m.op("·") + d,
+          text: `The direction, stretched to be as long as the speed.` },
+        s: { name: "Speed s", parts: ["s", "v"], formula: s + m.op("=") + m.length(v, "c-v"),
+          text: `How many times ${m.render(d)} fits into ${m.render(v)}. It's a plain number, without a direction.` },
+        d: { name: "Direction d", parts: ["d"], formula: m.length(d, "c-d") + m.op("=") + "<mn>1</mn>",
+          text: `Only says where to. It's always 1 long, so it ends on the circle, and multiplying by ${m.render(s)} gives the length ${m.render(s)}.` },
+      };
 
-      function startAnim() {
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        animating = true;
-        animStart = 0;
-        rafId = requestAnimationFrame(runAnim);
-      }
-
-      function getView(w, h) {
-        const scale = Math.min(w / 12, h / 9.5);
-        return { ox: w * 0.44, oy: h * 0.62, scale };
-      }
-
-      function worldToScreen(wx, wy, view) {
-        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
-      }
-
-      function screenToWorld(sx, sy, view) {
-        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
-      }
-
-      function syncUI() {
-        const dx = Math.cos(angleRad);
-        const dy = Math.sin(angleRad);
-        const curS = speed * animScale;
-        const vx = dx * curS;
-        const vy = dy * curS;
-        const deg = Math.round((angleRad * 180) / Math.PI);
-
-        rngSpeed.value = speed.toFixed(1);
-        valSpeed.textContent = speed.toFixed(1);
-        rngAngle.value = String(deg);
-        valAngle.textContent = `${deg}°`;
-
-        outDir.textContent = `(${V.fmt(dx)}, ${V.fmt(dy)})`;
-        outSpeed.textContent = V.fmt(curS);
-        outVel.textContent = `(${V.fmt(vx)}, ${V.fmt(vy)})`;
-        outLen.textContent = V.fmt(Math.hypot(vx, vy));
-      }
-
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        const view = getView(w, h);
-        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P);
-
-        const o = worldToScreen(0, 0, view);
-        const dx = Math.cos(angleRad);
-        const dy = Math.sin(angleRad);
-        const curS = speed * animScale;
-        const dirPt = worldToScreen(dx, dy, view);
-        const targetPt = worldToScreen(dx * speed, dy * speed, view);
-        const velPt = worldToScreen(dx * curS, dy * curS, view);
-
-        // Unit circle
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, view.scale, 0, Math.PI * 2);
-        ctx.strokeStyle = P.blue;
-        ctx.globalAlpha = 0.4;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([5, 4]);
-        ctx.stroke();
-        ctx.restore();
-
-        // Speed circle (radius = curS)
-        if (curS > 0.05) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(o.x, o.y, view.scale * curS, 0, Math.PI * 2);
-          ctx.strokeStyle = P.green;
-          ctx.globalAlpha = 0.22;
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Tick marks along the scaled direction for each integer unit
-        ctx.save();
-        const perpX = -dy;
-        const perpY = dx;
-        ctx.strokeStyle = P.amber;
-        ctx.lineWidth = 2;
-        for (let k = 1; k <= Math.floor(curS); k++) {
-          const p = worldToScreen(dx * k, dy * k, view);
-          ctx.beginPath();
-          ctx.moveTo(p.x - perpX * 6, p.y + perpY * 6);
-          ctx.lineTo(p.x + perpX * 6, p.y - perpY * 6);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Ghost full velocity during animation
-        if (animating && speed > 0.05) {
-          V.drawArrow(ctx, o.x, o.y, targetPt.x, targetPt.y, {
-            color: P.red,
-            width: 3,
-            alpha: 0.3,
-          });
-        }
-
-        // Scaled velocity vector v = s * d̂
-        if (curS > 0.05) {
-          V.drawArrow(ctx, o.x, o.y, velPt.x, velPt.y, {
-            color: P.green,
-            width: 4,
-            label: `v = ${V.fmt(curS, 1)}·d̂`,
-            labelSide: -1,
-            labelOffset: 24,
-            labelT: 0.68,
-          });
-        }
-
-        // Unit direction vector d̂ (drawn on top so it's always clear)
-        V.drawArrow(ctx, o.x, o.y, dirPt.x, dirPt.y, {
-          color: P.blue,
-          width: 3.5,
-          label: "d̂ (|d̂|=1)",
-          labelSide: 1,
-          labelOffset: 22,
-          labelT: 0.55,
-        });
-
-        // Origin & handles
-        ctx.fillStyle = P.text;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-
-        V.drawHandle(ctx, dirPt.x, dirPt.y, {
-          color: P.blue,
-          radius: 7,
-          hover: hoverMode === "dir",
-          active: dragMode === "dir",
-        });
-
-        if (Math.abs(curS - 1) > 0.25) {
-          V.drawHandle(ctx, velPt.x, velPt.y, {
-            color: P.green,
-            radius: 7.5,
-            hover: hoverMode === "vel",
-            active: dragMode === "vel",
-          });
-        }
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("v", v) + m.render(m.op("=")) + term("s", s) + m.render(m.op("·")) + term("d", d) +
+          point("v", "c-v") + m.render(m.op("=")) + value("speed", { color: "c-a", widest: "0.00" }) + m.render(m.op("·")) + point("d", "c-d"),
+        values() {
+          const q = velocity(), e = polar(state.angle);
+          return { vx: format(q.x), vy: format(q.y), speed: format(state.speed), dx: format(e.x), dy: format(e.y) };
+        },
+        // Everything v can reach by turning, so it never leaves the figure; the view's own padding is more than it needs
+        frame() { const r = 0.8 * Math.max(state.speed, 1); return [{ x: -r, y: -r }, { x: r, y: r }]; },
+        draw,
+        // The direction is stretched to the speed.
+        intro(t) { state.speed = 1 + 1.2 * t; },
       });
 
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          const view = getView(stage.width, stage.height);
-          const dx = Math.cos(angleRad);
-          const dy = Math.sin(angleRad);
-          const dirPt = worldToScreen(dx, dy, view);
-          const velPt = worldToScreen(dx * speed, dy * speed, view);
-          stopAnim();
-
-          if (Math.hypot(pos.x - dirPt.x, pos.y - dirPt.y) <= 22) {
-            dragMode = "dir";
-          } else if (Math.hypot(pos.x - velPt.x, pos.y - velPt.y) <= 24) {
-            dragMode = "vel";
-          } else {
-            dragMode = "vel";
-            const wp = screenToWorld(pos.x, pos.y, view);
-            angleRad = Math.atan2(wp.y, wp.x);
-            speed = Math.max(0, Math.min(5, Math.round(Math.hypot(wp.x, wp.y) * 10) / 10));
-          }
-          canvas.style.cursor = "grabbing";
-          syncUI();
-          stage.redraw();
-          return true;
-        },
-        onDrag(pos) {
-          const view = getView(stage.width, stage.height);
-          const wp = screenToWorld(pos.x, pos.y, view);
-          if (Math.hypot(wp.x, wp.y) > 0.05) {
-            angleRad = Math.atan2(wp.y, wp.x);
-          }
-          if (dragMode === "vel") {
-            speed = Math.max(0, Math.min(5, Math.round(Math.hypot(wp.x, wp.y) * 10) / 10));
-          }
-          syncUI();
-          stage.redraw();
-        },
-        onUp() {
-          dragMode = null;
-          canvas.style.cursor = hoverMode ? "grab" : "default";
-          stage.redraw();
-        },
-        onHover(pos) {
-          const view = getView(stage.width, stage.height);
-          const dx = Math.cos(angleRad);
-          const dy = Math.sin(angleRad);
-          const dirPt = worldToScreen(dx, dy, view);
-          const velPt = worldToScreen(dx * speed, dy * speed, view);
-          let next = null;
-          if (Math.hypot(pos.x - dirPt.x, pos.y - dirPt.y) <= 20) next = "dir";
-          else if (Math.hypot(pos.x - velPt.x, pos.y - velPt.y) <= 20) next = "vel";
-          if (next !== hoverMode) {
-            hoverMode = next;
-            canvas.style.cursor = next ? "grab" : "default";
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hoverMode = null;
-          canvas.style.cursor = "default";
-          stage.redraw();
-        },
-      });
-
-      function runAnim(ts) {
-        rafId = null;
-        if (!animating) return;
-        if (!animStart) animStart = ts;
-        const p = Math.min(1, (ts - animStart) / 1300);
-        const eased = 1 - Math.pow(1 - p, 3);
-        const startRatio = speed > 0.05 ? 1 / speed : 0;
-        animScale = startRatio + (1 - startRatio) * eased;
-        syncUI();
-        stage.redraw();
-        if (p < 1) {
-          rafId = requestAnimationFrame(runAnim);
-        } else {
-          stopAnim();
-          syncUI();
-          stage.redraw();
+      function draw(g, show) {
+        const tip = velocity(), nose = polar(state.angle), side = polar(state.angle + Math.PI / 2);
+        g.grid();
+        g.add(`<circle cx="${g.ox}" cy="${g.oy}" r="${g.unit}" fill="var(--d)" fill-opacity=".08" stroke="var(--d)" stroke-width="1.5" stroke-dasharray="3 5" opacity="${show.d}"/>`);
+        g.arrow(ZERO, tip, "v", { width: 3, head: 13, gap: 7, opacity: show.v });
+        // Marks after every whole length of d
+        for (let i = 1; i < state.speed; i++) {
+          const at = polar(state.angle, i), px = 7 / g.unit;
+          g.line(add(at, side, px), add(at, side, -px), "a", 2.5, `opacity="${show.s}"`);
         }
+        g.arrow(ZERO, nose, "d", { width: 6, head: 17, opacity: show.d });
+        g.knob(tip, { color: "v", opacity: show.v });
+
+        g.block(tip, 8);
+        g.block(nose, 6);
+        const beside = (r, gap) => [1, -1].map((e) => ({ at: polar(state.angle, r), toward: state.angle + e * Math.PI / 2, gap }));
+        g.label("d", d, [...beside(0.6, 9), ...beside(0.6, 20)], { opacity: show.d });
+        g.label("v", v, [0, 1, -1, 1.8, -1.8].map((a) => ({ at: tip, toward: state.angle + a, gap: 11 })), { opacity: show.v });
+        if ((state.speed - 1) * g.unit > 30) g.label("s", s, [0.5, 0.65, 0.8].flatMap((r) => beside(1 + (state.speed - 1) * r, 10).reverse()), { opacity: show.s });
       }
 
-      btnScale.addEventListener("click", startAnim);
-
-      rngSpeed.addEventListener("input", () => {
-        stopAnim();
-        speed = parseFloat(rngSpeed.value);
-        syncUI();
-        stage.redraw();
+      /* Points */
+      const degrees = () => Math.round(wrapAngle(state.angle) * 180 / Math.PI);
+      const moveTip = (p) => {
+        const q = figure.keepInside(p, { margin: 12, clearance: 0 }), length = Math.hypot(q.x, q.y);
+        if (length > 0.05) state.angle = Math.atan2(q.y, q.x);
+        state.speed = clamp(length, SLOWEST, FASTEST);
+      };
+      handle({
+        name: "Direction", color: "d", min: -180, max: 180, position: () => polar(state.angle),
+        drag(p) { state.angle = Math.atan2(p.y, p.x); },
+        key(x, y) { state.angle = wrapAngle(state.angle + (y - x) * 0.05); },
+        describe: () => ({ value: degrees(), text: `${degrees()} degrees` }),
+      });
+      handle({
+        name: "Velocity", color: "v", suggest: true, min: 0, max: FASTEST, position: velocity,
+        drag: moveTip, key: (x, y) => moveTip(add(velocity(), { x, y }, 0.1)),
+        describe: () => ({ value: state.speed, text: `speed ${format(state.speed)}, ${degrees()} degrees` }),
       });
 
-      rngAngle.addEventListener("input", () => {
-        stopAnim();
-        angleRad = (parseFloat(rngAngle.value) * Math.PI) / 180;
-        syncUI();
-        stage.redraw();
-      });
-
-      document.querySelectorAll("[data-preset]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const [px, py] = btn.dataset.preset.split(",").map(Number);
-          angleRad = Math.atan2(py, px);
-          speed = Math.hypot(px, py);
-          syncUI();
-          startAnim();
-        });
-      });
-
-      syncUI();
+      start();
     })();
   </script>
 </body>

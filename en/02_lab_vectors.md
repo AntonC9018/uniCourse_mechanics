@@ -58,7 +58,7 @@ assuming 1:1 ratio of **1 unit in Unity to 1 real-world meter**.
 One can make their own coordinate systems, in which a different unit is used.
 For example, if you're making a 2D grid game, you'd typically use the **cell size** as the unit of distance.
 "Cell size" is the abstraction that allows other things in the game to depend on it, 
-rather than on ditances from Unity or from the real world.
+rather than on distances from Unity or from the real world.
 </details>
 
 ---
@@ -90,7 +90,7 @@ They are defined within a particular game.
 <details>
 <summary>Answer</summary>
 
-Speed means how many **units of distance** does the object travel in a **unit of time**.
+Speed means how many **units of distance** an object travels in a **unit of time**.
 </details>
 
 ---
@@ -113,8 +113,8 @@ How would you go about communicating the fact that the velocity goes in a direct
 Velocity can be decomposed into its **components**, and each component can be treated separately.
 In 2 dimensions, velocity can be represented using an `x` component and a `y` component.
 
-For example, a velocity with components `x = 1` and `y = 3`, per second,
-means that the object will travel **by 1 unit of distance in `x`, and by 3 units of distance in `y` every second**.
+With `x = 1` and `y = 3`, the object travels
+**1 unit of distance in `x` and 3 units of distance in `y` every second**.
 
 <!-- <visualization src="01_vector_decomposition.html" title="Vector Decomposition"> -->
 
@@ -206,7 +206,7 @@ void get_velocity_direction(const Character& c, float& x_output, float& y_output
 {
     const float x = c.x_velocity;
     const float y = c.y_velocity;
-    const float len = sqrt(x * x + y * y)
+    const float len = sqrt(x * x + y * y);
     x_output = x / len;
     y_output = y / len;
 }
@@ -243,16 +243,22 @@ void update(Character& c)
     c.position += c.velocity;
 }
 
-void get_velocity_direction(const Character& c)
+v2 get_velocity_direction(const Character& c)
 {
     return c.velocity.normalized();
 }
 
-void get_speed(const Character& c)
+float get_speed(const Character& c)
 {
     return c.velocity.magnitude(); // magnitude = length
 }
 ```
+
+<!-- <visualization src="01_position_update.html" title="Moving by the Velocity"> -->
+
+[▶ Moving by the Velocity (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#how-to-represent-a-character)
+
+<!-- </visualization> -->
 </details>
 
 <details>
@@ -270,14 +276,14 @@ struct Character
     float speed;
 };
 
+v2 get_velocity(const Character& c)
+{
+    return c.speed * c.direction;
+}
+
 void update(Character& c)
 {
     c.position += get_velocity(c);
-}
-
-void get_velocity(const Character& c)
-{
-    return c.speed * c.direction;
 }
 ```
 </details>
@@ -310,34 +316,18 @@ and the player's position?
 
 <!-- </visualization> -->
 
-Use dot product for this.
+Compare the angle between the look direction $` \hat{d} `$ and $` \vec{v} = P - E `$ 
+with half of the view angle $` \beta `$.
+The dot product gives the cosine of that angle:
 
-First, compute the vector from the enemy ($` E `$) to the player ($` P `$), call it $` \vec{v} `$.
+$` \hat{d} \cdot \vec{v} = \lvert \hat{d} \rvert \lvert \vec{v} \rvert \cos(\alpha) `$
 
-$` \vec{v} = P - E `$
+$` \hat{d} `$ is a unit vector, so $` \lvert \hat{d} \rvert = 1 `$ and:
 
-Second, get the direction of where the enemy is looking ($` \hat{d} `$) and the angle from the question ($` \beta `$)
+$` \cos(\alpha) = \frac{\hat{d} \cdot \vec{v}}{\lvert \vec{v} \rvert} `$
 
-Then, recall the dot product identity:
-
-$` \vec{a} \cdot \vec{b} = \lvert \vec{a} \rvert \lvert \vec{b} \rvert cos(\alpha) `$
-
-where $` \alpha `$ is the angle between the vectors.
-
-When used for $` \hat{d} `$ and $` \vec{v} `$, we get the following:
-
-$` \hat{d} \cdot \vec{v} = \lvert \hat{d} \rvert \lvert \vec{v} \rvert cos(\alpha) `$
-
-Since $` \hat{d} `$ is a unit vector, we can simplify it further to:
-
-$` \lvert \hat{d} \rvert \lvert \vec{v} \rvert cos(\alpha) = 1 \lvert \vec{v} \rvert cos(\alpha) = \lvert \vec{v} \rvert cos(\alpha) `$
-
-And then rearrange to isolate $` cos(\alpha) `$:
-
-$` cos(\alpha) = \frac{\hat{d} \cdot \vec{v}}{|\vec{v}|} `$
-
-$` cos(\alpha) `$ gets smaller with larger angles.
-So we need it to be larger than $` cos(\frac{\beta}{2}) `$ for the player to be in the visibility zone.
+The cosine gets smaller with larger angles, so the player is visible when 
+$` \cos(\alpha) \ge \cos(\frac{\beta}{2}) `$.
 </details>
 
 
@@ -346,11 +336,14 @@ How do you limit the maximum distance that the player is detectable?
 <details>
 <summary>Answer</summary>
 
-Just compute the distance to the player.
-This is done by computing the length of $` \vec{v} `$, 
-which can be done by doing using the pythagorean theorem like discussed before.
+Check that the distance to the player, the length of $` \vec{v} `$, 
+is not larger than the max distance.
 
-Then, just check that the distance is smaller than the max distance.
+<!-- <visualization src="01_detection_range.html" title="Detection Range"> -->
+
+[▶ Detection Range (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#enemy-detection)
+
+<!-- </visualization> -->
 </details>
 
 
@@ -360,14 +353,14 @@ Then, just check that the distance is smaller than the max distance.
 <details>
 <summary>Answer</summary>
 
-$` E `$ is the position of the enemy, $` P `$ is the position of the player.
+Take the vector from the enemy to the player, $` \vec{v} = P - E `$, and normalize it:
+$` \hat{d} = \frac{\vec{v}}{\lvert \vec{v} \rvert} `$
 
-$` \vec{v} = P - E `$ is the vector from the enemy to the player.
-If you were to add this vector to the enemy's position,
-aka **move** the enemy by $` \vec{v} `$, it is going to end up at the player's position.
+<!-- <visualization src="01_direction_to_player.html" title="Direction to the Player"> -->
 
-The direction is just this vector normalized:
-$` \hat{d} = \frac{\vec{v}}{|\vec{v}|} `$
+[▶ Direction to the Player (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#in-what-direction-does-the-enemy-need-to-move-to-reach-the-player)
+
+<!-- </visualization> -->
 </details>
 
 ---
@@ -495,19 +488,17 @@ How do you make it so that the speed is capped at some value, say $` 5 `$?
 <details>
 <summary>Answer</summary>
 
-You do this by **capping the speed** (the magnitude of velocity) 
-before applying the movement.
+If the length of $` \vec{v} `$ is above the limit, keep the direction and set the length to the limit.
+Do this before applying the movement.
 
-The goal is to find a vector that points in the same direction as $` \vec{v} `$,
-but has a length no longer than $` 5 `$.
+<!-- <visualization src="01_speed_cap.html" title="Capping the Speed"> -->
 
-The idea is to first check if the length of $` \vec{v} `$ is already below limit.
-In case it isn't, only then should it be set to $` 5 `$.
+[▶ Capping the Speed (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#capping-the-speed-of-an-object)
 
-Next, find the unit vector pointing in the same direction as $` \vec{v} `$.
-Next, rescale that vector to $` 5 `$.
+<!-- </visualization> -->
 
 Expressed as a function:
+
 ```cpp
 v2 cap_speed(v2 velocity, float maxValue)
 {

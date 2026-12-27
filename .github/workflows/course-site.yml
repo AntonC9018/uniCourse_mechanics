@@ -40,6 +40,10 @@ jobs:
         with:
           out: ${{ runner.temp }}/site-out
 
+      # Playwright and its Chromium come from the step above.
+      - name: Interactive scenes
+        run: node visualizations/tests/check-scenes.mjs
+
       - name: Configure Pages
         if: github.event_name == 'push'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

@@ -2,8 +2,8 @@
    A scene opts in with <html data-fit-screen>; see fitScreen in diagram.js. */
 (() => {
   const GAP = 4;             // px between the scene and the header or screen edge
-  const HOLD = 0.35;         // extra scrolling while pinned, as a share of the free height
-  const SEEN_AFTER = 700;    // ms a new scene holds the page
+  const HOLD = 90;           // px of extra scrolling while pinned: one turn of the wheel, more feels like the page's end
+  const SEEN_AFTER = 350;    // ms a new scene holds the page
   const MOMENTUM = 3000;     // ms a flick may keep scrolling after the finger lifts
 
   const root = document.documentElement;
@@ -30,7 +30,7 @@
     track.el.toggleAttribute("data-fits", track.fits);
     if (track.fits) {
       track.top = Math.round(covered + (free - height) / 2);
-      track.hold = Math.round(free * HOLD);
+      track.hold = HOLD;
       const set = (name, px) => track.el.style.setProperty(name, `${Math.round(px)}px`);
       set("--scene-height", height);
       set("--scene-hold", track.hold);

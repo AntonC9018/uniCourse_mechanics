@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Dot Product Enemy Detection</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    @media (max-width: 350px) { .formula { font-size: 18px; column-gap: 1px; } .formula .value { font-size: 14px; } .term { padding: 2px; } }
+  </style>
 </head>
 <body>
   <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
@@ -12,10 +15,9 @@
   <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const { math: m, clamp, wrapAngle, polar, format } = Diagram;
+      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, clamp, wrapAngle, polar, format } = Diagram;
       const DEG = Math.PI / 180;
       const HALF_MIN = 16 * DEG, HALF_MAX = 80 * DEG;
-      const ENEMY_RADIUS = 18, PLAYER_RADIUS = 14;
 
       // The enemy is the origin.
       const state = { look: 0, half: 40 * DEG, player: polar(48 * DEG, 1.3) };
@@ -65,8 +67,8 @@
         // Two rows on one grid: the symbols, and the same equation in numbers.
         formula: (term, value) =>
           `<div class="fraction"><div>${term("d", d)}${term("dot", `<mo lspace="0" rspace="0">·</mo>`)}${term("v", v)}</div><div>${term("lengthV", lengthV)}</div></div>` +
-          term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<mo data-value="comparison">≥</mo>`) + term("cosLimit", cosLimit) +
-          value("fraction") + value("equals") + value("cos", "c-a") + value("comparison") + value("limit"),
+          term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<span class="sign" data-value="comparison"></span>`) + term("cosLimit", cosLimit) +
+          value("fraction", { widest: "−0.00 / 0.00" }) + value("equals", { color: "op" }) + value("cos", { color: "c-a", widest: "−0.00" }) + value("comparison", { color: "op", widest: "≥" }) + value("limit", { widest: "0.00" }),
         values() {
           const k = solve();
           return { fraction: `${format(k.cos * k.distance)} / ${format(k.distance)}`, equals: "=", cos: format(k.cos),
@@ -74,8 +76,8 @@
         },
         verdict() {
           const k = solve();
-          return k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points backwards: not seen."
-            : "The shadow stops before the line: not seen.";
+          return k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points back: not seen."
+            : "The shadow is too short: not seen.";
         },
         view: (w, h) => ({ ox: w * 0.48, oy: h / 2, unit: Math.min(w * 0.33, h * 0.43) }),
         draw,
@@ -121,19 +123,9 @@
         g.add(`<path d="${g.arcPath(state.look, state.look + k.alpha, 40)}" fill="none"
           stroke="var(--a)" stroke-width="2.5" opacity="${show.alpha}"/>`);
 
-        for (const edge of [1, -1]) {
-          const p = g.toPixel(polar(state.look + edge * state.half));
-          g.add(`<circle cx="${p.x}" cy="${p.y}" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2.5"/>`);
-        }
-        const eyes = [0.55, -0.55].map((a) => {
-          const e = polar(state.look + a, 10.5), gaze = polar(k.seen ? k.angle : state.look, 1.7);
-          return `<circle cx="${g.ox + e.x}" cy="${g.oy - e.y}" r="4" fill="#fff"/>
-            <circle cx="${g.ox + e.x + gaze.x}" cy="${g.oy - e.y - gaze.y}" r="2" fill="#15181e"/>`;
-        }).join("");
-        const p = g.toPixel(state.player);
-        g.add(`<circle cx="${g.ox}" cy="${g.oy}" r="${ENEMY_RADIUS}" fill="var(--enemy)"/>${eyes}
-          <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
-          <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text>`);
+        for (const edge of [1, -1]) g.knob(polar(state.look + edge * state.half));
+        g.enemy(origin, state.look, k.seen ? k.angle : state.look);
+        g.player(state.player);
 
         // Labels prefer the outer sides of the angle, clear of the triangle. Most constrained first.
         const away = state.look + k.alpha / 2 + Math.PI;
