@@ -23,17 +23,16 @@ const Diagram = (() => {
       length: (x, color = "") => `<mrow class="${color}"><mo stretchy="false">|</mo>${x}<mo stretchy="false">|</mo></mrow>`,
       cos: (x, color = "") => `<mrow class="${color}"><mi>cos</mi><mo>&#8289;</mo>${x}</mrow>`,
       component: (s, axis, color = "") => `<msub class="${color}"><mi>${s}</mi><mi>${axis}</mi></msub>`,
-      /** Two values of a scene above each other, as a column vector. */
-      column: (x, y, color = "") => `<math class="value"><mrow class="${color}"><mo class="bracket" stretchy="false">(</mo><mtable rowspacing="0">
-        <mtr><mtd><mtext data-value="${x}"></mtext></mtd></mtr><mtr><mtd><mtext data-value="${y}"></mtext></mtd></mtr></mtable><mo class="bracket" stretchy="false">)</mo></mrow></math>`,
+      /** Two pieces of markup above each other, as a column vector. */
+      column: (x, y, color = "") => `<span class="column ${color}"><span>${x}</span><span>${y}</span></span>`,
       paren: (x) => `<mrow><mo stretchy="false">(</mo>${x}<mo stretchy="false">)</mo></mrow>`,
       frac: (a, b, color = "") => `<mfrac class="${color}"><mrow>${a}</mrow><mrow>${b}</mrow></mfrac>`,
       render: (x) => `<math displaystyle="true">${x}</math>`,
     };
   })();
 
-  /** options: { view(w, h) -> {ox, oy, unit}, draw(diagram) } */
-  function create(host, { view, draw }) {
+  /** options: { view(w, h) -> {ox, oy, unit}, draw(diagram), hold(held): a point was grabbed or let go } */
+  function create(host, { view, draw, hold }) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("aria-hidden", "true");
     host.append(svg);
@@ -71,6 +70,13 @@ const Diagram = (() => {
         g.add(`<path d="${d}" stroke="var(--line)" opacity=".4"/>
           <path d="M${g.ox} 0V${g.height}M0 ${g.oy}H${g.width}" stroke="var(--line)" stroke-width="1.5"/>`);
       },
+      /** x first, then y: how to get from one point to another along the axes. */
+      legs(from, to, color, opacity = 1) {
+        if (!opacity) return;
+        const corner = { x: to.x, y: from.y }, style = `stroke-dasharray="5 4" opacity="${opacity}"`;
+        g.line(from, corner, color, 2.5, style);
+        g.line(corner, to, color, 2.5, style);
+      },
       /** The open circle that marks a draggable point. */
       knob(at, { color = "ink", opacity = 1 } = {}) {
         const p = g.toPixel(at);
@@ -92,6 +98,12 @@ const Diagram = (() => {
         g.add(`<g opacity="${opacity}"><circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS + 6}" fill="none" stroke="var(--player)" stroke-width="2.5" opacity="${ring}"/>
           <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
           <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text></g>`);
+      },
+      /** Label places on both sides of the line between two points. */
+      beside(from, to, gap = 6) {
+        const angle = Math.atan2(to.y - from.y, to.x - from.x);
+        return [0.5, 0.62, 0.38, 0.75].flatMap((s) => [1, -1].map((side) =>
+          ({ at: add(from, add(to, from, -1), s), toward: angle + side * Math.PI / 2, gap })));
       },
       /** Whether the point is in the figure, `margin` pixels clear of its edge. */
       inside(at, margin) {
@@ -156,13 +168,14 @@ const Diagram = (() => {
           const m = pointer(e), p = position();
           grip = { x: p.x - m.x, y: p.y - m.y };
           el.setPointerCapture(e.pointerId);
+          hold(true);
         });
         el.addEventListener("pointermove", (e) => {
           if (!grip) return;
           const m = pointer(e);
           drag({ x: m.x + grip.x, y: m.y + grip.y });
         });
-        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { grip = null; });
+        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { grip = null; hold(false); });
         el.addEventListener("keydown", (e) => {
           const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
           if (!step) return;
@@ -174,6 +187,7 @@ const Diagram = (() => {
         el.toggleAttribute("data-hint-first", suggest);
         let rest = null;
         el.addEventListener("visualization-hint", ({ detail: { phase, dx, dy } }) => {
+          if (phase === "start" || phase === "end") hold(phase === "start");
           if (phase === "start") rest = position();
           if (phase === "move") drag({ x: rest.x + dx / g.unit, y: rest.y - dy / g.unit });
         });
@@ -256,8 +270,34 @@ const Diagram = (() => {
   }
 
   /** Moves `value` towards `target`; returns `target` itself on arrival. */
-  const approach = (value, target, dt) =>
-    reducedMotion || Math.abs(target - value) < 0.01 ? target : value + (target - value) * (1 - Math.exp(-dt / 70));
+  const approach = (value, target, dt, time = 70) =>
+    reducedMotion || Math.abs(target - value) < 0.01 ? target : value + (target - value) * (1 - Math.exp(-dt / time));
+
+  /** A view that keeps the points of `frame()` centered and as large as fits. It stands still while a point is
+      held, so the picture doesn't slide away under the finger, and then glides to the new content. */
+  function camera(frame) {
+    const PADDING = 46, CLOSEST = 80; // px, px per unit
+    let now = null, width = 0, height = 0, held = false;
+    const target = () => {
+      const points = frame(), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      const left = Math.min(...xs), right = Math.max(...xs), low = Math.min(...ys), high = Math.max(...ys);
+      const unit = Math.min(CLOSEST, (width - 2 * PADDING) / Math.max(right - left, 1e-6), (height - 2 * PADDING) / Math.max(high - low, 1e-6));
+      return { ox: width / 2 - (left + right) / 2 * unit, oy: height / 2 + (low + high) / 2 * unit, unit };
+    };
+    return {
+      view(w, h) {
+        if (w !== width || h !== height) { width = w; height = h; now = target(); }
+        return now;
+      },
+      hold(value) { held = value; },
+      step(dt) {
+        if (held || !now) return false;
+        const to = target();
+        now = Object.fromEntries(Object.keys(to).map((key) => [key, approach(now[key], to[key], dt, 130)]));
+        return Object.keys(to).some((key) => now[key] !== to[key]);
+      },
+    };
+  }
 
   /** Links the term buttons in `formula` to one fixed explanation slot with ‹ › buttons.
       terms: { key: { name, parts, formula, text } }, in reading order; `parts` is what a term highlights.
@@ -345,15 +385,18 @@ const Diagram = (() => {
 
   /** Builds the page of a scene and runs it. Options:
       terms        { key: { name, parts, formula, text } }, see explainer()
-      formula      (term, value) -> markup. term(key, symbol) is a symbol that opens its explanation;
-                   value(key, color) is a cell showing values()[key], as does any element with data-value="key"
+      formula      (term, value, point) -> markup. term(key, symbol) is a symbol that opens its explanation;
+                   value(key, { color, widest }) is a cell showing values()[key]. `widest` is its longest text:
+                   the cell is always that wide, so nothing moves when the number changes. point(name) is
+                   a column vector of two such cells, for the values name + "x" and name + "y"
       values       () -> { key: text }
       verdict      () -> text of the line below the formula (optional)
       view, draw   see create(); draw(g, show, faded) gets the opacity of each part, and the values of `fades`
+      frame        () -> points: instead of `view`, keeps these points centered, see camera()
       fades        { key: (focus) -> boolean }: values that glide to 1 while true, else to 0; focus = highlighted term
       intro        (t) -> changes the state, for t from 0 to 1: a demonstration that plays once
       Returns { figure, handle, start }: add the points with handle(), then call start(). */
-  function scene({ terms, formula, values, verdict, view, draw, fades, intro: play }) {
+  function scene({ terms, formula, values, verdict, view, frame, draw, fades = {}, intro: play }) {
     const shell = document.createElement("main");
     shell.className = "viz-shell";
     shell.innerHTML = `<div class="diagram"></div>
@@ -365,16 +408,22 @@ const Diagram = (() => {
     const find = (selector) => shell.querySelector(selector);
     const host = find(".diagram"), formulaEl = find(".formula"), verdictEl = find(".verdict");
 
+    const value = (key, { color = "", widest = "" } = {}) =>
+      `<span class="value ${color}"><span data-value="${key}"></span><span class="widest" aria-hidden="true">${widest}</span></span>`;
     formulaEl.innerHTML = formula(
-      (key, symbol) => `<button type="button" class="term" data-term="${key}" data-hint="tap" aria-pressed="false" aria-label="${terms[key].name}">${math.render(symbol)}</button>`,
-      (key, color = "") => `<math class="value"><mtext class="${color}" data-value="${key}"></mtext></math>`);
+      (key, symbol) => `<button type="button" class="term" data-term="${key}" data-hint="tap" aria-pressed="false" aria-label="${terms[key].name}">${symbol.startsWith("<span") ? symbol : math.render(symbol)}</button>`,
+      value,
+      (name, color = "") => math.column(value(name + "x", { widest: "−0.00" }), value(name + "y", { widest: "−0.00" }), color));
     const outputs = formulaEl.querySelectorAll("[data-value]");
 
     const faded = Object.fromEntries(Object.keys(fades).map((key) => [key, 0]));
-    const figure = create(host, { view, draw: (g) => draw(g, explain.visibility, faded) });
+    const lens = frame && camera(frame);
+    const hold = (held) => { lens?.hold(held); wake(); };
+    const figure = create(host, { view: lens?.view ?? view, hold, draw: (g) => draw(g, explain.visibility, faded) });
     const wake = animator((dt) => {
       let moving = opening.step(dt);
       moving = explain.step(dt) || moving;
+      moving = lens?.step(dt) || moving;
       for (const key in fades) {
         const target = fades[key](explain.focus()) ? 1 : 0;
         faded[key] = approach(faded[key], target, dt);
@@ -385,7 +434,7 @@ const Diagram = (() => {
     });
     const explain = explainer({ terms, formula: formulaEl, explanation: find(".explanation"), wake });
     const opening = intro(host, { wake, play(t) { play(t); update(); } });
-    fitScreen(host, { min: 180, max: 420 });
+    fitScreen(host, { min: 150, max: 420 });
 
     const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     function update() {
@@ -405,5 +454,38 @@ const Diagram = (() => {
     };
   }
 
-  return { scene, math, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format };
+  /** A resizable circle: its radius drawn as a dashed line with a point on the rim to drag.
+      `circle` is the scene's state for it, { radius, angle }; the angle is where the point sits.
+      Call draw() and label() inside the scene's draw, and addHandle() with the other points. */
+  function radiusControl({ figure, handle }, { circle, center = () => ({ x: 0, y: 0 }), name, color = "a", min, max, step }) {
+    /** The point keeps its direction, unless the figure's border is in the way. */
+    const rim = () => {
+      const at = (turn) => add(center(), polar(circle.angle + turn, circle.radius));
+      return at([0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI].find((turn) => figure.inside(at(turn), 10)) ?? 0);
+    };
+    const resize = (radius) => { circle.radius = clamp(radius, min, max); };
+    return {
+      draw({ opacity, glow = 0 }) {
+        const c = figure.toPixel(center()), edge = rim();
+        figure.add(`<circle cx="${c.x}" cy="${c.y}" r="${circle.radius * figure.unit}" fill="var(--${color})" fill-opacity="${0.1 + 0.12 * glow}"
+          stroke="var(--${color})" stroke-width="2.5" opacity="${opacity}"/>`);
+        figure.line(center(), edge, color, 2, `stroke-dasharray="4 4" opacity="${opacity}"`);
+        figure.knob(edge, { color, opacity });
+        figure.block(edge, 8);
+      },
+      label(symbol, opacity) { figure.label(name, symbol, figure.beside(center(), rim()), { opacity }); },
+      addHandle: () => handle({
+        name, color, min, max, position: rim,
+        drag(p) {
+          const out = add(p, center(), -1);
+          circle.angle = Math.atan2(out.y, out.x);
+          resize(Math.hypot(out.x, out.y));
+        },
+        key: (x, y) => resize(circle.radius + (x + y) * step),
+        describe: () => ({ value: circle.radius, text: format(circle.radius) }),
+      }),
+    };
+  }
+
+  return { scene, radiusControl, math, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format };
 })();

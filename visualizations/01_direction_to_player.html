@@ -6,13 +6,14 @@
   <title>Direction to the Player</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
   <style>
-    .formula { grid-template-columns: repeat(7, auto); column-gap: 10px; align-items: baseline; }
-    .formula .value { font-size: 18px; align-self: center; }
-    .formula > :nth-child(9), .formula > :nth-child(11) { align-self: center; } /* operators between the numbers */
-    .formula > :nth-child(7n + 6), .formula > :nth-child(7n) { margin-left: 14px; }
-    @media (max-width: 480px) { .formula { column-gap: 4px; } .formula .value { font-size: 16px; } .formula .term { padding: 2px; }
-      .formula > :nth-child(7n + 6), .formula > :nth-child(7n) { margin-left: 5px; } }
-    @media (max-width: 350px) { .formula { column-gap: 1px; } .formula .value { font-size: 14px; } }
+    /* Two equations side by side, or below each other on a phone. */
+    .formula { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 44px; }
+    .equation { display: grid; grid-template-columns: repeat(5, auto); justify-items: center; align-items: center; gap: 4px 8px; }
+    .formula .value { font-size: 18px; }
+    /* Little room: the second equation shows only its result. */
+    [data-tight] .direction { grid-template-columns: repeat(7, auto); }
+    [data-tight] .direction > :nth-child(n + 6):nth-child(-n + 8) { display: none; }
+    @media (max-width: 480px) { .formula { gap: 2px 24px; } .equation { gap: 0 6px; } .formula .value { font-size: 16px; } }
   </style>
 </head>
 <body>
@@ -36,16 +37,21 @@
         P: { name: "Player position P", parts: ["P"], formula: P, text: `Where the enemy wants to get.` },
         E: { name: "Enemy position E", parts: ["E"], formula: E, text: `Where the enemy is now.` },
         v: { name: "Vector v", parts: ["v", "E", "P"], formula: v + m.op("=") + P + m.op("−") + E,
-          text: `The whole way from the enemy to the player. Moving the enemy by ${m.render(v)} puts it right on the player.` },
+          text: `Moving the enemy by ${m.render(v)} puts it right on the player.` },
         lengthV: { name: "Length of v", parts: ["v"], formula: lengthV, text: `The distance between them.` },
         d: { name: "Direction d", parts: ["d"], formula: d + m.op("=") + m.frac(v, lengthV),
-          text: `The same way, but always 1 long: the distance is divided out. Multiply it by a speed to get a velocity.` },
+          text: `The same way, but always 1 long. Multiply it by a speed to get a velocity.` },
       };
 
       const { figure, handle, start } = Diagram.scene({
         terms: TERMS,
-        formula: (term, value) => term("P", P) + m.render(m.op("−")) + term("E", E) + m.render(m.op("=")) + term("v", v) + term("lengthV", lengthV) + term("d", d) +
-          m.column("px", "py") + m.render(m.op("−")) + m.column("ex", "ey") + m.render(m.op("=")) + m.column("vx", "vy") + value("length") + m.column("dx", "dy"),
+        formula(term, value, point) {
+          const op = (x) => m.render(m.op(x));
+          return `<div class="equation">${term("P", P)}${op("−")}${term("E", E)}${op("=")}${term("v", v)}
+              ${point("p")}${op("−")}${point("e")}${op("=")}${point("v")}</div>
+            <div class="equation direction">${term("v", v)}${op("/")}${term("lengthV", lengthV)}${op("=")}${term("d", d)}
+              ${point("v")}${op("/")}${value("length", { widest: "0.00" })}${op("=")}${point("d")}</div>`;
+        },
         values() {
           const k = solve(), { player, enemy } = state;
           return { px: format(player.x), py: format(player.y), ex: format(enemy.x), ey: format(enemy.y),
@@ -72,7 +78,7 @@
         g.block(state.player, PLAYER_RADIUS);
         const beside = (r, gap) => [1, -1].map((side) => ({ at: add(state.enemy, polar(k.angle, r)), toward: k.angle + side * Math.PI / 2, gap }));
         g.label("d", d, [...beside(0.8, 9), ...beside(1, 9), ...beside(0.65, 9)], { opacity: show.d });
-        g.label("v", v, [0.5, 0.6, 0.7].flatMap((s) => beside(Math.max(1.25, 1 + (k.length - 1) * s), 6)), { opacity: show.v });
+        g.label("v", v, [6, 18, 30].flatMap((gap) => [0.5, 0.6, 0.7].flatMap((s) => beside(Math.max(1.25, 1 + (k.length - 1) * s), gap))), { opacity: show.v });
         g.label("E", m.id("E"), [Math.PI, 2.4, -2.4, 1.7, -1.7].map((a) => ({ at: state.enemy, toward: k.angle + a, gap: ENEMY_RADIUS + 3 })), { color: "c-enemy", opacity: show.E });
       }
 

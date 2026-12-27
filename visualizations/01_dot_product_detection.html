@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Dot Product Enemy Detection</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    @media (max-width: 350px) { .formula { font-size: 18px; column-gap: 1px; } .formula .value { font-size: 14px; } .term { padding: 2px; } }
+  </style>
 </head>
 <body>
   <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
@@ -64,8 +67,8 @@
         // Two rows on one grid: the symbols, and the same equation in numbers.
         formula: (term, value) =>
           `<div class="fraction"><div>${term("d", d)}${term("dot", `<mo lspace="0" rspace="0">·</mo>`)}${term("v", v)}</div><div>${term("lengthV", lengthV)}</div></div>` +
-          term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<mo data-value="comparison">≥</mo>`) + term("cosLimit", cosLimit) +
-          value("fraction") + value("equals") + value("cos", "c-a") + value("comparison") + value("limit"),
+          term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<span class="sign" data-value="comparison"></span>`) + term("cosLimit", cosLimit) +
+          value("fraction", { widest: "−0.00 / 0.00" }) + value("equals") + value("cos", { color: "c-a", widest: "−0.00" }) + value("comparison", { widest: "≥" }) + value("limit", { widest: "0.00" }),
         values() {
           const k = solve();
           return { fraction: `${format(k.cos * k.distance)} / ${format(k.distance)}`, equals: "=", cos: format(k.cos),
@@ -73,8 +76,8 @@
         },
         verdict() {
           const k = solve();
-          return k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points backwards: not seen."
-            : "The shadow stops before the line: not seen.";
+          return k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points back: not seen."
+            : "The shadow is too short: not seen.";
         },
         view: (w, h) => ({ ox: w * 0.48, oy: h / 2, unit: Math.min(w * 0.33, h * 0.43) }),
         draw,

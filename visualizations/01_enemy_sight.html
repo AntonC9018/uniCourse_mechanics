@@ -6,12 +6,12 @@
   <title>Enemy Field of View</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
   <style>
-    .formula { grid-template-columns: repeat(4, auto); column-gap: 20px; }
+    .formula { grid-template-columns: repeat(4, auto); column-gap: 28px; }
     .formula .value { font-size: 18px; }
     .formula .question { grid-column: 1 / -1; font-size: 17px; margin-top: 4px; }
     .question b { display: inline-block; min-width: 2em; text-align: left; }
     @media (max-width: 480px) {
-      .formula { column-gap: 8px; } .formula .value { font-size: 15.5px; } .formula .question { font-size: 16px; margin-top: 0; }
+      .formula { column-gap: 14px; } .formula .question { font-size: 16px; margin-top: 0; }
     }
   </style>
 </head>
@@ -54,13 +54,13 @@
 
       const { figure, handle, start } = Diagram.scene({
         terms: TERMS,
-        formula: (term, value) => term("E", E) + term("d", d) + term("beta", beta) + term("P", P) +
-          value("enemy") + value("look") + value("beta") + value("player") +
+        formula: (term, value, point) => term("E", E) + term("d", d) + term("beta", beta) + term("P", P) +
+          point("e") + point("d") + value("beta", { widest: "160°" }) + point("p") +
           `<button type="button" class="term question" data-term="seen" aria-pressed="false">Does the enemy see the player? <b data-value="answer"></b></button>`,
         values() {
-          const write = (p) => `(${format(p.x)}, ${format(p.y)})`;
-          return { enemy: write(state.enemy), look: write(polar(state.look)), beta: `${Math.round(2 * state.half / DEG)}°`,
-            player: write(state.player), answer: solve().seen ? "Yes" : "No" };
+          const { enemy: e, player: p } = state, d = polar(state.look);
+          return { ex: format(e.x), ey: format(e.y), dx: format(d.x), dy: format(d.y), px: format(p.x), py: format(p.y), beta: `${Math.round(2 * state.half / DEG)}°`,
+            answer: solve().seen ? "Yes" : "No" };
         },
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
         draw,
@@ -100,16 +100,10 @@
         }
 
         // x first, then y, from the origin (or from the enemy, for its direction)
-        const leg = (a, b, color, opacity) => {
-          if (!opacity) return;
-          const corner = { x: b.x, y: a.y }, style = `stroke-dasharray="5 4" opacity="${opacity}"`;
-          g.line(a, corner, color, 2.5, style);
-          g.line(corner, b, color, 2.5, style);
-        };
         const zero = { x: 0, y: 0 };
-        leg(zero, enemy, "enemy", legsE);
-        leg(zero, player, "player", legsP);
-        leg(enemy, nose, "d", legsD);
+        g.legs(zero, enemy, "enemy", legsE);
+        g.legs(zero, player, "player", legsP);
+        g.legs(enemy, nose, "d", legsD);
 
         g.arrow(enemy, nose, "d", { width: 4.5, head: 15, opacity: show.d });
         g.enemy(enemy, look, k.seen ? k.angle : look, { opacity: show.E });

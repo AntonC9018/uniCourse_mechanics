@@ -6,9 +6,7 @@
   <title>Vector Decomposition</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
   <style>
-    .formula { grid-template-columns: repeat(2, auto); column-gap: 44px; }
-    .equation { display: flex; align-items: baseline; gap: 4px; }
-    @media (max-width: 480px) { .formula { column-gap: 14px; } .formula .value { font-size: 16px; } .equation { gap: 0; } }
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 14px; }
   </style>
 </head>
 <body>
@@ -18,103 +16,61 @@
   <script>
     (() => {
       const { math: m, add, clamp, format } = Diagram;
-      const STEP = 0.5, BALL = 11;
+      const LARGEST = 9, SHORTEST = 0.5;
       const ZERO = { x: 0, y: 0 };
 
-      // The object starts at the origin and moves with velocity v for t seconds.
-      const state = { v: { x: 1, y: 3 }, t: 0.15 };
-      const position = () => add(ZERO, state.v, state.t);
+      // split: how much of the components the opening has drawn, x first, then y
+      const state = { v: { x: 1, y: 3 }, split: 1 };
 
       const v = m.vector("v", "c-v"), vx = m.component("v", "x", "c-d"), vy = m.component("v", "y", "c-a");
-      const x = m.id("x", "c-d"), y = m.id("y", "c-a"), t = m.id("t");
       const TERMS = {
-        v: { name: "Velocity v", parts: ["v"], formula: v + m.op("=") + m.paren(vx + `<mo separator="true">,</mo>` + vy),
-          text: `Where the object gets in one second. Two numbers describe it: its components.` },
-        x: { name: "Distance along x", parts: ["x", "ball"], formula: x + m.op("=") + vx + m.op("·") + t,
-          text: `How far the object is along x. The y component doesn't matter here.` },
+        v: { name: "Velocity v", parts: ["v"], formula: v,
+          text: `Where the object gets in one second. The arrow shows the direction and the speed at once.` },
         vx: { name: "x component of v", parts: ["vx"], formula: vx,
-          text: `Units travelled along x every second. Negative means to the left.` },
-        t: { name: "Time t", parts: ["ball", "x", "y"], formula: t,
-          text: `Seconds since the start. Drag the object to change it.` },
-        y: { name: "Distance along y", parts: ["y", "ball"], formula: y + m.op("=") + vy + m.op("·") + t,
-          text: `How far the object is along y. The x component doesn't matter here.` },
+          text: `The part of ${m.render(v)} that goes along x. Negative means to the left.` },
         vy: { name: "y component of v", parts: ["vy"], formula: vy,
-          text: `Units travelled along y every second. Negative means down.` },
+          text: `The part of ${m.render(v)} that goes along y. Negative means down.` },
       };
 
       const { figure, handle, start } = Diagram.scene({
         terms: TERMS,
-        formula(term, value) {
-          const equation = (axis, left, speed) => `<div class="equation">${term(axis, left)}${m.render(m.op("="))}${term("v" + axis, speed)}${m.render(m.op("·"))}${term("t", t)}</div>`;
-          return equation("x", x, vx) + equation("y", y, vy) + value("x") + value("y");
-        },
-        values() {
-          const p = position(), row = (axis) => `${format(p[axis])} = ${format(state.v[axis])} · ${format(state.t)}`;
-          return { x: row("x"), y: row("y") };
-        },
-        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 8.4, h / 7.6) }),
+        formula: (term, value) => term("v", v) + m.render(m.op("=")) + m.column(term("vx", vx), term("vy", vy)) + m.render(m.op("=")) +
+          m.column(value("x", { color: "c-d", widest: "−0.00" }), value("y", { color: "c-a", widest: "−0.00" })),
+        values: () => ({ x: format(state.v.x), y: format(state.v.y) }),
+        frame: () => [ZERO, state.v],
         draw,
-        fades: {},
-        intro(progress) { state.t = 0.15 + 0.5 * progress; },
+        intro(t) { state.split = t; },
       });
 
       function draw(g, show) {
-        const p = position(), { v: tip } = state, onX = { x: p.x, y: 0 }, onY = { x: 0, y: p.y };
+        const { v: tip, split } = state, x = clamp(split * 2, 0, 1), y = clamp(split * 2 - 1, 0, 1);
         const endX = { x: tip.x, y: 0 }, endY = { x: 0, y: tip.y };
         g.grid();
-
-        // Each component is a movement along its own axis.
-        g.line(endX, tip, "line", 1.5, `stroke-dasharray="4 4"`);
-        g.line(endY, tip, "line", 1.5, `stroke-dasharray="4 4"`);
-        g.arrow(ZERO, endX, "d", { width: 2, head: 10, opacity: show.vx });
-        g.arrow(ZERO, endY, "a", { width: 2, head: 10, opacity: show.vy });
+        g.line(endX, tip, "a", 1.75, `stroke-dasharray="4 4" opacity="${0.7 * show.vy * y}"`);
+        g.line(endY, tip, "d", 1.75, `stroke-dasharray="4 4" opacity="${0.7 * show.vx * x}"`);
+        g.arrow(ZERO, { x: tip.x * x, y: 0 }, "d", { width: 5, head: 16, opacity: show.vx });
+        g.arrow(ZERO, { x: 0, y: tip.y * y }, "a", { width: 5, head: 16, opacity: show.vy });
         g.arrow(ZERO, tip, "v", { width: 4, head: 15, gap: 7, opacity: show.v });
         g.knob(tip, { color: "v", opacity: show.v });
 
-        // The object's shadows on the axes move independently of each other.
-        g.line(p, onX, "d", 1.75, `stroke-dasharray="4 4" opacity="${show.x}"`);
-        g.line(p, onY, "a", 1.75, `stroke-dasharray="4 4" opacity="${show.y}"`);
-        g.line(ZERO, onX, "d", 6, `stroke-linecap="round" opacity="${show.x}"`);
-        g.line(ZERO, onY, "a", 6, `stroke-linecap="round" opacity="${show.y}"`);
-        const disc = (at, color, radius, opacity) => {
-          const c = g.toPixel(at);
-          g.add(`<circle cx="${c.x}" cy="${c.y}" r="${radius}" fill="var(--${color})" opacity="${opacity}"/>`);
-        };
-        disc(onX, "d", 7, show.x);
-        disc(onY, "a", 7, show.y);
-        disc(p, "player", BALL, show.ball);
-
-        g.block(p, BALL);
+        // Labels sit on the outer sides of the rectangle.
         g.block(tip, 7);
-        g.block(onX, 7);
-        g.block(onY, 7);
-        const sx = Math.sign(tip.x) || 1, sy = Math.sign(tip.y) || 1, angle = Math.atan2(tip.y, tip.x);
-        const right = 0, up = Math.PI / 2;
-        const below = sy > 0 ? -up : up, outside = sx > 0 ? Math.PI : right;
-        if (tip.x) g.label("vx", vx, [1, 0.6, 0.3].flatMap((r) => [below, -below].map((toward) => ({ at: add(ZERO, endX, r), toward, gap: 8 }))), { opacity: show.vx });
-        if (tip.y) g.label("vy", vy, [1, 0.6, 0.3].flatMap((r) => [outside, Math.PI - outside].map((toward) => ({ at: add(ZERO, endY, r), toward, gap: 9 }))), { opacity: show.vy });
-        g.label("v", v, [0, 0.8, -0.8, 1.6, -1.6].map((a) => ({ at: tip, toward: angle + a, gap: 10 })), { opacity: show.v });
+        const below = tip.y > 0 ? -Math.PI / 2 : Math.PI / 2, outside = tip.x > 0 ? Math.PI : 0;
+        g.label("vx", vx, [0.5, 0.7, 0.3].map((s) => ({ at: add(ZERO, endX, s), toward: below, gap: 7 })), { opacity: show.vx * x });
+        g.label("vy", vy, [0.5, 0.7, 0.3].map((s) => ({ at: add(ZERO, endY, s), toward: outside, gap: 8 })), { opacity: show.vy * y });
+        g.label("v", v, [0, 0.8, -0.8, 1.6, -1.6].map((a) => ({ at: tip, toward: Math.atan2(tip.y, tip.x) + a, gap: 10 })), { opacity: show.v });
       }
 
-      /* Points */
-      const snap = (value) => Math.round(value / STEP) * STEP;
       const moveTip = (p) => {
-        const q = figure.keepInside(p, { margin: 12, clearance: 0 }), inward = (value) => Math.trunc(value / STEP) * STEP;
-        const next = { x: Math.abs(snap(q.x)) > Math.abs(q.x) && q.x !== p.x ? inward(q.x) : snap(q.x),
-          y: Math.abs(snap(q.y)) > Math.abs(q.y) && q.y !== p.y ? inward(q.y) : snap(q.y) };
-        if (Math.hypot(next.x, next.y) >= 1) state.v = next;
+        const q = figure.keepInside(p, { margin: 12, clearance: 0 });
+        const next = { x: clamp(q.x, -LARGEST, LARGEST), y: clamp(q.y, -LARGEST, LARGEST) };
+        state.split = 1;
+        if (Math.hypot(next.x, next.y) >= SHORTEST) state.v = next;
       };
       handle({
-        name: "Velocity", color: "v", min: -10, max: 10, position: () => state.v,
-        drag: moveTip,
-        key: (dx, dy) => moveTip(add(state.v, { x: dx * STEP, y: dy * STEP })),
+        name: "Velocity", color: "v", suggest: true, min: -LARGEST, max: LARGEST, position: () => state.v,
+        drag: moveTip, key: (x, y) => moveTip(add(state.v, { x, y }, 0.1)),
         describe: () => ({ value: state.v.x, text: `x ${format(state.v.x)}, y ${format(state.v.y)}` }),
-      });
-      handle({
-        name: "Time", color: "player", suggest: true, min: 0, max: 100, position,
-        drag(p) { state.t = clamp((p.x * state.v.x + p.y * state.v.y) / (state.v.x ** 2 + state.v.y ** 2), 0, 1); },
-        key(dx, dy) { state.t = clamp(state.t + (dx + dy) * 0.05, 0, 1); },
-        describe: () => ({ value: state.t * 100, text: `${format(state.t)} seconds` }),
       });
 
       start();

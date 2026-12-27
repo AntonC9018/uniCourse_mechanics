@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Moving by the Velocity</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 3px; } .formula .term { padding: 2px; } }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, PLAYER_RADIUS, add, clamp, format } = Diagram;
+      const LARGEST = 3, SHORTEST = 0.7, FAR = 4, LATER = 3; // LATER: updates shown
+      const ZERO = { x: 0, y: 0 };
+
+      // walk: how far the character is into the update, from 0 (at P) to 1 (at the new position)
+      const state = { P: { x: 1, y: 0.5 }, v: { x: 1.5, y: 0.75 }, walk: 1 };
+      const after = (updates) => add(state.P, state.v, updates);
+
+      const P = m.id("P", "c-player"), v = m.vector("v", "c-v"), next = `<msub class="c-d"><mi>P</mi><mtext>new</mtext></msub>`;
+      const TERMS = {
+        next: { name: "New position", parts: ["next"], formula: next + m.op("=") + P + m.op("+") + v,
+          text: `Where the character is after one update. The next update starts from here.` },
+        P: { name: "Position P", parts: ["P"], formula: P,
+          text: `Where the character is now, measured from the origin.` },
+        plus: { name: "Sum", parts: ["P", "v", "next"], formula: P + m.op("+") + v,
+          text: `x is added to x, and y to y. The two never affect each other.` },
+        v: { name: "Velocity v", parts: ["v"], formula: v,
+          text: `How far the character moves in one update. It isn't a place, so it can start at any point.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula(term, value, point) {
+          return term("next", next) + m.render(m.op("=")) + term("P", P) + term("plus", m.op("+")) + term("v", v) +
+            point("n") + m.render(m.op("=")) + point("p") + m.render(m.op("+")) + point("v");
+        },
+        values() {
+          const { P: p, v: u } = state, n = after(1);
+          return { nx: format(n.x), ny: format(n.y), px: format(p.x), py: format(p.y), vx: format(u.x), vy: format(u.y) };
+        },
+        frame: () => [ZERO, state.P, after(LATER)],
+        draw,
+        fades: { copy: () => state.walk < 1, legs: (focus) => focus === "P", sums: (focus) => focus === "plus" },
+        // The character makes one update.
+        intro(t) { state.walk = t; },
+      });
+
+      function draw(g, show, { copy, legs, sums }) {
+        const { P: p } = state, n = after(1);
+        const angle = Math.atan2(state.v.y, state.v.x);
+        const disc = (at, opacity) => {
+          const c = g.toPixel(at);
+          g.add(`<circle cx="${c.x}" cy="${c.y}" r="${PLAYER_RADIUS}" fill="var(--d)" fill-opacity=".25" stroke="var(--d)" stroke-width="2" opacity="${opacity}"/>`);
+        };
+        g.grid();
+        g.legs(ZERO, p, "player", legs);
+        g.legs(p, n, "v", sums);
+        for (let i = 2; i <= LATER; i++) {
+          g.arrow(after(i - 1), after(i), "v", { width: 2, head: 10, gap: PLAYER_RADIUS + 2, opacity: show.v * 0.6 / i });
+          disc(after(i), show.next * 0.9 / i);
+        }
+        disc(n, show.next);
+        g.arrow(p, n, "v", { width: 4, head: 15, gap: 7, opacity: show.v });
+        g.knob(n, { color: "v", opacity: show.v });
+        g.player(p, { opacity: show.P });
+        if (copy > 0.02) g.player(after(state.walk), { opacity: 0.6 * copy });
+
+        g.block(p, PLAYER_RADIUS);
+        for (let i = 1; i <= LATER; i++) g.block(after(i), PLAYER_RADIUS);
+        g.label("v", v, g.beside(p, n), { opacity: show.v });
+        g.label("next", next, [1, -1, 1.6, -1.6, 0.6, -0.6].map((a) => ({ at: n, toward: angle - a * Math.PI / 2, gap: PLAYER_RADIUS + 4 })), { opacity: show.next });
+      }
+
+      /* Points */
+      const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
+      const movePosition = (p) => {
+        // The new position has to stay in the figure too.
+        const keep = (q) => figure.keepInside(q, { margin: PLAYER_RADIUS + 6, clearance: 0 });
+        const q = add(keep(add(keep(p), state.v)), state.v, -1);
+        state.walk = 1;
+        state.P = { x: clamp(q.x, -FAR, FAR), y: clamp(q.y, -FAR, FAR) };
+      };
+      const moveTip = (p) => {
+        const q = add(figure.keepInside(p, { margin: PLAYER_RADIUS + 6, clearance: 0 }), state.P, -1);
+        const v = { x: clamp(q.x, -LARGEST, LARGEST), y: clamp(q.y, -LARGEST, LARGEST) };
+        state.walk = 1;
+        if (Math.hypot(v.x, v.y) >= SHORTEST) state.v = v;
+      };
+      handle({
+        name: "Position", color: "player", min: -FAR, max: FAR, position: () => state.P,
+        drag: movePosition, key: (x, y) => movePosition(add(state.P, { x, y }, 0.1)),
+        describe: () => ({ value: state.P.x, text: place(state.P) }),
+      });
+      handle({
+        name: "Velocity", color: "v", suggest: true, min: -LARGEST, max: LARGEST, position: () => after(1),
+        drag: moveTip, key: (x, y) => moveTip(add(after(1), { x, y }, 0.1)),
+        describe: () => ({ value: state.v.x, text: place(state.v) }),
+      });
+
+      start();
+    })();
+  </script>
+</body>
+</html>

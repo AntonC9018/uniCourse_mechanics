@@ -15,13 +15,11 @@
   <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, polar, format } = Diagram;
-      const RANGE_MIN = 0.9, RANGE_MAX = 2.2;
-
-      const state = { enemy: { x: -0.6, y: 0 }, player: { x: 1.9, y: 0.5 }, range: 1.5, rangeAngle: 2.2 };
+      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, add, format } = Diagram;
+      const state = { enemy: { x: -0.6, y: 0 }, player: { x: 1.9, y: 0.5 }, range: { radius: 1.5, angle: 2.2 } };
       function solve() {
         const v = add(state.player, state.enemy, -1), distance = Math.hypot(v.x, v.y);
-        return { angle: Math.atan2(v.y, v.x), distance, near: distance <= state.range };
+        return { angle: Math.atan2(v.y, v.x), distance, near: distance <= state.range.radius };
       }
 
       const v = m.vector("v", "c-v"), lengthV = m.length(v, "c-v"), r = m.id("r", "c-a");
@@ -35,13 +33,13 @@
           text: `How far the enemy can notice the player. All points at this distance form a circle.` },
       };
 
-      const { figure, handle, start } = Diagram.scene({
+      const scene = Diagram.scene({
         terms: TERMS,
-        formula: (term, value) => term("lengthV", lengthV) + term("compare", `<mo data-value="sign"></mo>`) + term("r", r) +
-          value("distance", "c-v") + value("sign") + value("range", "c-a"),
+        formula: (term, value) => term("lengthV", lengthV) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("r", r) +
+          value("distance", { color: "c-v", widest: "0.00" }) + value("sign", { widest: "≤" }) + value("range", { color: "c-a", widest: "0.00" }),
         values() {
           const k = solve();
-          return { distance: format(k.distance), sign: k.near ? "≤" : ">", range: format(state.range) };
+          return { distance: format(k.distance), sign: k.near ? "≤" : ">", range: format(state.range.radius) };
         },
         verdict: () => solve().near ? "Inside the circle: close enough." : "Outside the circle: too far.",
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
@@ -51,33 +49,21 @@
         intro(t) { state.player = { x: 1.9 - 1.4 * t, y: 0.5 }; },
       });
 
-      /** The range handle keeps its direction, unless the figure's border is in the way. */
-      function rangePoint() {
-        const at = (turn) => add(state.enemy, polar(state.rangeAngle + turn, state.range));
-        return at([0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI].find((turn) => figure.inside(at(turn), 10)) ?? 0);
-      }
+      const { figure, handle, start } = scene;
+      const range = Diagram.radiusControl(scene, { circle: state.range, center: () => state.enemy, name: "Range", min: 0.9, max: 2.2, step: 0.1 });
 
       function draw(g, show, { glow }) {
-        const k = solve(), e = g.toPixel(state.enemy), edge = rangePoint();
+        const k = solve();
         g.grid();
-        g.add(`<circle cx="${e.x}" cy="${e.y}" r="${state.range * g.unit}" fill="var(--a)" fill-opacity="${0.1 + 0.12 * glow}"
-          stroke="var(--a)" stroke-width="2.5" opacity="${show.r}"/>`);
-        g.line(state.enemy, edge, "a", 2, `stroke-dasharray="4 4" opacity="${show.r}"`);
+        range.draw({ opacity: show.r, glow });
         g.arrow(state.enemy, state.player, "v", { width: 4, head: 15, gap: PLAYER_RADIUS + 3, opacity: show.v });
-        g.knob(edge, { color: "a", opacity: show.r });
         g.enemy(state.enemy, k.angle);
         g.player(state.player, { ring: glow });
 
         g.block(state.enemy, ENEMY_RADIUS);
         g.block(state.player, PLAYER_RADIUS + 6);
-        g.block(edge, 8);
-        const beside = (from, to) => {
-          const angle = Math.atan2(to.y - from.y, to.x - from.x);
-          return [0.5, 0.62, 0.38, 0.75].flatMap((s) => [1, -1].map((side) =>
-            ({ at: add(from, add(to, from, -1), s), toward: angle + side * Math.PI / 2, gap: 6 })));
-        };
-        g.label("v", v, beside(state.enemy, state.player), { opacity: show.v });
-        g.label("r", r, beside(state.enemy, edge), { opacity: show.r });
+        g.label("v", v, g.beside(state.enemy, state.player), { opacity: show.v });
+        range.label(r, show.r);
         g.label("E", m.id("E"), [Math.PI, 2.4, -2.4, 1.7, -1.7].map((a) => ({ at: state.enemy, toward: k.angle + a, gap: ENEMY_RADIUS + 3 })), { color: "c-enemy" });
       }
 
@@ -85,23 +71,13 @@
       const clearance = ENEMY_RADIUS + PLAYER_RADIUS + 28;
       const moveEnemy = (p) => { state.enemy = figure.keepInside(p, { margin: ENEMY_RADIUS + 8, clearance, other: state.player }); };
       const movePlayer = (p) => { state.player = figure.keepInside(p, { margin: PLAYER_RADIUS + 8, clearance, other: state.enemy }); };
-      const setRange = (value) => { state.range = clamp(value, RANGE_MIN, RANGE_MAX); };
       const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
       handle({
         name: "Enemy position", color: "enemy", min: -5, max: 5, position: () => state.enemy,
         drag: moveEnemy, key: (x, y) => moveEnemy(add(state.enemy, { x, y }, 0.1)),
         describe: () => ({ value: state.enemy.x, text: place(state.enemy) }),
       });
-      handle({
-        name: "Range", color: "a", min: RANGE_MIN, max: RANGE_MAX, position: rangePoint,
-        drag(p) {
-          const out = add(p, state.enemy, -1);
-          state.rangeAngle = Math.atan2(out.y, out.x);
-          setRange(Math.hypot(out.x, out.y));
-        },
-        key: (x, y) => setRange(state.range + (x + y) * 0.1),
-        describe: () => ({ value: state.range, text: format(state.range) }),
-      });
+      range.addHandle();
       handle({
         name: "Player position", color: "player", suggest: true, min: -5, max: 5, position: () => state.player,
         drag: movePlayer, key: (x, y) => movePlayer(add(state.player, { x, y }, 0.1)),

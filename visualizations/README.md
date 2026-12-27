@@ -17,7 +17,7 @@ Keep the asset links literal, because the site hashes them, and keep this script
     const a = m.id("α", "c-a");
     const { handle, start } = Diagram.scene({
       terms: { angle: { name: "Angle", parts: ["arrow"], formula: a, text: "Where it points." } },
-      formula: (term, value) => term("angle", a) + value("angle"),
+      formula: (term, value) => term("angle", a) + value("angle", { widest: "−0.00" }),
       values: () => ({ angle: format(state.angle) }),
       view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: h / 3 }),
       draw(g, show, { up }) {
@@ -38,5 +38,18 @@ Keep the asset links literal, because the site hashes them, and keep this script
 - The comment above `scene()` lists every option; `create()` has the drawing functions.
 - `drag`, `key` and `intro` only change the state. The builder redraws and stops the intro.
 - Call `start()` last: it draws the first frame, so everything `draw` uses must exist by then.
+- `frame` instead of `view` keeps the given points centered and zooms to fit them.
+- For a circle with a draggable radius, use `Diagram.radiusControl()`; `01_speed_cap.html` has one.
 - Scene-specific layout goes in a `<style>` in the head. Reference each scene from a lesson.
 - Give the handle worth trying first `suggest: true`: the site shows new readers how to drag it.
+
+## Testing
+
+```sh
+npm ci --prefix course_maintenance/renderer   # once; brings Playwright
+node visualizations/tests/check-scenes.mjs    # or add part of a scene's name
+```
+
+It finds every scene that uses `Diagram.scene()`, drags all its points at laptop and phone sizes,
+and fails when the layout moves, a point can't be reached, or something doesn't fit. CI runs it too.
+`CHROMIUM` sets the browser to use, `PLAYWRIGHT_FROM` a folder that already has Playwright installed.

@@ -17,11 +17,11 @@
   <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const { math: m, add, clamp, wrapAngle, polar, format } = Diagram;
-      const MAX_LOW = 2, MAX_HIGH = 6, ZERO = { x: 0, y: 0 };
+      const { math: m, add, wrapAngle, polar, format } = Diagram;
+      const ZERO = { x: 0, y: 0 };
 
-      const state = { angle: 0.6, speed: 3, max: 5, maxAngle: 2.6 };
-      const over = () => state.speed > state.max;
+      const state = { angle: 0.6, speed: 3, limit: { radius: 5, angle: 2.6 } };
+      const over = () => state.speed > state.limit.radius;
 
       const v = m.vector("v", "c-v"), lengthV = m.length(v, "c-v"), c = m.vector("c", "c-player"), max = `<mi class="c-a">max</mi>`;
       const TERMS = {
@@ -33,13 +33,14 @@
           text: `Same direction, made 1 long, then as long as the limit. Below the limit, ${m.render(c + m.op("=") + v)}.` },
       };
 
-      const { figure, handle, start } = Diagram.scene({
+      const scene = Diagram.scene({
         terms: TERMS,
-        formula: (term, value) => term("speed", lengthV) + term("compare", `<mo data-value="sign"></mo>`) + term("max", max) + term("c", c) +
-          value("speed", "c-v") + value("sign") + value("max", "c-a") + value("capped", "c-player"),
+        formula: (term, value, point) => term("speed", lengthV) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("max", max) + term("c", c) +
+          value("speed", { color: "c-v", widest: "00.00" }) + value("sign", { widest: "≤" }) + value("max", { color: "c-a", widest: "0.00" }) +
+          point("c", "c-player"),
         values() {
-          const q = polar(state.angle, Math.min(state.speed, state.max));
-          return { speed: format(state.speed), sign: over() ? ">" : "≤", max: format(state.max), capped: `(${format(q.x)}, ${format(q.y)})` };
+          const q = polar(state.angle, Math.min(state.speed, state.limit.radius));
+          return { speed: format(state.speed), sign: over() ? ">" : "≤", max: format(state.limit.radius), cx: format(q.x), cy: format(q.y) };
         },
         verdict: () => over() ? "Too fast: scaled back to the circle." : "Within the limit: unchanged.",
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 14, h / 13.4) }),
@@ -48,44 +49,34 @@
         intro(t) { state.speed = 3 + 4.5 * t; },
       });
 
+      const { figure, handle, start } = scene;
+      const limit = Diagram.radiusControl(scene, { circle: state.limit, name: "Speed limit", min: 2, max: 6, step: 0.25 });
+
       function draw(g, show, { cut }) {
-        const tip = polar(state.angle, state.speed), capped = polar(state.angle, Math.min(state.speed, state.max));
-        const limit = polar(state.maxAngle, state.max);
+        const tip = polar(state.angle, state.speed), capped = polar(state.angle, Math.min(state.speed, state.limit.radius));
         g.grid();
-        g.add(`<circle cx="${g.ox}" cy="${g.oy}" r="${state.max * g.unit}" fill="var(--a)" fill-opacity="0.1" stroke="var(--a)"
-          stroke-width="2.5" opacity="${show.max}"/>`);
+        limit.draw({ opacity: show.max });
         g.arrow(ZERO, capped, "player", { width: 8, head: 20, opacity: show.c });
         // v runs on top of the result; the part past the circle is what gets cut.
         g.arrow(ZERO, tip, "v", { width: 2.5, head: 11, gap: 7, opacity: show.v });
         g.knob(tip, { color: "v", opacity: show.v });
-        g.knob(limit, { color: "a", opacity: show.max });
 
         g.block(tip, 7);
-        g.block(limit, 7);
         g.block(capped, 9);
         const beside = (r, gap) => [-1, 1].map((side) => ({ at: polar(state.angle, r), toward: state.angle + side * Math.PI / 2, gap }));
         g.label("v", v, [0, 1, -1, 1.8, -1.8].map((a) => ({ at: tip, toward: state.angle + a, gap: 11 })), { opacity: show.v });
-        g.label("c", c, [0.6, 0.45, 0.75].flatMap((s) => beside(Math.min(state.speed, state.max) * s, 9)), { opacity: show.c });
-        g.label("max", max, [Math.PI, 2.3, -2.3, 0, 1, -1].map((a) => ({ at: limit, toward: state.maxAngle + a, gap: 10 })), { opacity: show.max });
+        g.label("c", c, [0.6, 0.45, 0.75].flatMap((s) => beside(Math.min(state.speed, state.limit.radius) * s, 9)), { opacity: show.c });
+        limit.label(max, show.max);
       }
 
       /* Points */
-      const setMax = (value) => { state.max = clamp(value, MAX_LOW, MAX_HIGH); };
       const moveTip = (p) => {
         const q = figure.keepInside(p, { margin: 12, clearance: 0 });
         state.speed = Math.hypot(q.x, q.y);
         if (state.speed > 0.01) state.angle = Math.atan2(q.y, q.x);
         if (state.speed < 1) state.speed = 1;
       };
-      handle({
-        name: "Speed limit", color: "a", min: MAX_LOW, max: MAX_HIGH, position: () => polar(state.maxAngle, state.max),
-        drag(p) {
-          state.maxAngle = Math.atan2(p.y, p.x);
-          setMax(Math.hypot(p.x, p.y));
-        },
-        key: (x, y) => setMax(state.max + (x + y) * 0.25),
-        describe: () => ({ value: state.max, text: format(state.max) }),
-      });
+      limit.addHandle();
       handle({
         name: "Velocity", color: "v", suggest: true, min: 0, max: 12, position: () => polar(state.angle, state.speed),
         drag: moveTip, key: (x, y) => moveTip(add(polar(state.angle, state.speed), { x, y }, 0.25)),
