@@ -425,12 +425,12 @@ $` f(t) = g(\frac{t}{t_0}) `$
 <details>
 <summary>Interpretation - combination of 2 points</summary>
 
-Loosely speaking, we take $` p `$ of the first point, and take the rest ($` 1 - p `$) 
-of the second point, and kinda add that together.
+Loosely speaking, we take $` p `$ of the second point, and take the rest ($` 1 - p `$) 
+of the first point, and kinda add that together.
 
 So you get the following:
 
-$` g(p) = p S + (1 - p) E `$
+$` g(p) = (1 - p) S + p E `$
 
 Adding scaled points like this is valid because the weights add up to 1.
 </details>
@@ -473,7 +473,7 @@ v2 getAnimatedPosition(
     assert(completionTime > 0);
 
     float p = timeSinceStart / completionTime;
-    v2 ret = startPosition * p + endPosition * (1 - p); 
+    v2 ret = startPosition * (1 - p) + endPosition * p;
     return ret;
 }
 ```
