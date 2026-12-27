@@ -3,392 +3,220 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Enemy Field of View (Detection Zone)</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <title>Enemy Field of View</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(4, auto); column-gap: 20px; }
+    .formula .value { font-size: 18px; }
+    .formula .question { grid-column: 1 / -1; font-size: 17px; margin-top: 4px; }
+    .question b { display: inline-block; min-width: 2em; text-align: left; }
+    @media (max-width: 480px) {
+      .formula { column-gap: 8px; } .formula .value { font-size: 15.5px; } .formula .question { font-size: 16px; margin-top: 0; }
+    }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Interactive enemy field of view cone"></canvas>
-      <div class="viz-hint">Drag Player P, Enemy E, or the blue aim handle</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <span class="viz-badge ok" id="badgeStatus">HIDDEN</span>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">FOV β</span>
-          <input type="range" id="rngFov" min="15" max="150" step="1" value="40" />
-          <span class="viz-val" id="valFov">40°</span>
-        </div>
-        <label class="viz-check">
-          <input type="checkbox" id="chkRange" checked />
-          Max Range
-        </label>
-        <div class="viz-slider-wrap">
-          <input type="range" id="rngRange" min="1.5" max="7.0" step="0.1" value="4.8" />
-          <span class="viz-val" id="valRange">4.8 u</span>
-        </div>
-        <div class="viz-group">
-          <button type="button" class="viz-btn primary" id="btnDemo">Play Patrol Demo</button>
-          <button type="button" class="viz-btn" id="btnReset">Reset</button>
-        </div>
-      </div>
-      <div class="viz-readouts">
-        <div class="viz-stat">
-          <span class="viz-stat-k">Angle to Player α</span>
-          <span class="viz-stat-v" id="outAlpha">—</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Half-FOV β / 2</span>
-          <span class="viz-stat-v" id="outHalf">20.0°</span>
-        </div>
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Distance |P − E|</span>
-          <span class="viz-stat-v" id="outDist">—</span>
-        </div>
-        <div class="viz-stat">
-          <span class="viz-stat-k">Enemy Look d̂</span>
-          <span class="viz-stat-v" id="outLook">—</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <main class="viz-shell">
+    <div class="diagram" id="figure"></div>
+    <div class="formula" id="formula"></div>
+    <section class="explanation" id="explanation" aria-label="Explanation"></section>
+    <p class="hint">Drag any point. Tap any symbol for its explanation.</p>
+  </main>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const badgeStatus = document.getElementById("badgeStatus");
-      const rngFov = document.getElementById("rngFov");
-      const valFov = document.getElementById("valFov");
-      const chkRange = document.getElementById("chkRange");
-      const rngRange = document.getElementById("rngRange");
-      const valRange = document.getElementById("valRange");
-      const btnDemo = document.getElementById("btnDemo");
-      const btnReset = document.getElementById("btnReset");
-      const outAlpha = document.getElementById("outAlpha");
-      const outHalf = document.getElementById("outHalf");
-      const outDist = document.getElementById("outDist");
-      const outLook = document.getElementById("outLook");
+      const { math: m, clamp, wrapAngle, polar, format } = Diagram;
+      const DEG = Math.PI / 180;
+      const HALF_MIN = 15 * DEG, HALF_MAX = 80 * DEG;
+      const ENEMY_RADIUS = 18, PLAYER_RADIUS = 14;
+      const EDGE = 1.5; // distance of the view edge handles from the enemy
 
-      let enemy = { x: 0, y: 0 };
-      let lookAngle = Math.PI / 2; // pointing UP
-      let player = { x: -2.4, y: -0.8 };
-      let fovDeg = 40;
-      let maxRange = 4.8;
-      let useRange = true;
-      let dragTarget = null; // "player" | "enemy" | "aim"
-      let hoverTarget = null;
-      let demoPlaying = false;
-      let demoTime = 0;
-      let lastTs = 0;
-      let rafId = null;
+      const state = { enemy: { x: -1.3, y: -0.5 }, look: 80 * DEG, half: 20 * DEG, player: { x: 1.2, y: 0.4 } };
+      const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
 
-      function getView(w, h) {
-        const scale = Math.min(w / 12.5, h / 8.5);
-        return { ox: w * 0.5, oy: h * 0.52, scale };
+      function solve() {
+        const dx = state.player.x - state.enemy.x, dy = state.player.y - state.enemy.y;
+        const angle = Math.atan2(dy, dx);
+        return { angle, distance: Math.hypot(dx, dy), seen: Math.abs(wrapAngle(angle - state.look)) <= state.half };
       }
 
-      function worldToScreen(wx, wy, view) {
-        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      const E = m.id("E", "c-enemy"), P = m.id("P", "c-player"), d = m.unitVector("d", "c-d"), beta = m.id("β");
+      const pair = (name, color) => m.op("=") + m.paren(["x", "y"].map((axis) =>
+        `<msub class="${color}"><mi>${name}</mi><mi>${axis}</mi></msub>`).join(`<mo separator="true">,</mo>`));
+      /* This scene poses the question of the lesson, so nothing here may give away the method. */
+      const TERMS = {
+        E: { name: "Enemy position E", parts: ["E"], formula: E + pair("E", "c-enemy"),
+          text: `Where the enemy stands.` },
+        d: { name: "Look direction d", parts: ["d"], formula: d + pair("d", "c-d"),
+          text: `Where the enemy looks. It is a direction, so its length is always 1.` },
+        beta: { name: "View angle beta", parts: ["beta"], formula: beta,
+          text: `How wide the enemy sees. Half of the angle lies on each side of ${m.render(d)}.` },
+        P: { name: "Player position P", parts: ["P"], formula: P + pair("P", "c-player"),
+          text: `Where the player stands.` },
+        seen: { name: "Does the enemy see the player?", parts: ["E", "d", "beta", "P"],
+          formula: [E, d, beta, P].join(`<mo separator="true">,</mo>`) + `<mo>→</mo><mtext>yes or no?</mtext>`,
+          text: `You can tell from the picture. The code only gets these numbers. How can it find out?` },
+      };
+      const PARTS = ["E", "d", "beta", "P"];
+      const term = Diagram.termButton(TERMS);
+      const formula = document.getElementById("formula");
+      const VALUES = ["enemyValue", "lookValue", "betaValue", "playerValue"];
+      formula.innerHTML = term("E", E) + term("d", d) + term("beta", beta) + term("P", P) +
+        VALUES.map((id) => `<math class="value"><mtext id="${id}"></mtext></math>`).join("") +
+        `<button type="button" class="term question" data-term="seen" aria-pressed="false">Does the enemy see the player? <b id="answer"></b></button>`;
+      const out = Object.fromEntries([...VALUES, "answer"].map((id) => [id, document.getElementById(id)]));
+
+      const explain = Diagram.explainer({ terms: TERMS, parts: PARTS, formula, wake: () => wake(),
+        explanation: document.getElementById("explanation") });
+      let glow = 0; // 0 = not seen, 1 = seen
+      const legs = { E: 0, d: 0, P: 0 }; // the x and y of a point, drawn while its symbol is highlighted
+
+      /* Picture */
+      const figure = Diagram.create(document.getElementById("figure"), {
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
+        draw,
+      });
+
+      /** Where the handle of a view edge sits: closer in when the figure's border is in the way. */
+      function edgePoint(side) {
+        const dir = polar(state.look + side * state.half), inset = 14 / figure.unit;
+        const w = figure.ox / figure.unit - inset, h = figure.oy / figure.unit - inset;
+        const room = Math.min((w - Math.sign(dir.x) * state.enemy.x) / Math.max(Math.abs(dir.x), 1e-6),
+          (h - Math.sign(dir.y) * state.enemy.y) / Math.max(Math.abs(dir.y), 1e-6));
+        const r = clamp(room, 0.6, EDGE);
+        return add(state.enemy, { x: dir.x * r, y: dir.y * r });
       }
 
-      function screenToWorld(sx, sy, view) {
-        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
-      }
+      function draw(g) {
+        const k = solve(), show = explain.visibility, { enemy, player, look, half } = state;
+        const e = g.toPixel(enemy), p = g.toPixel(player), nose = add(enemy, polar(look));
+        const from = look - half, to = look + half, far = Math.hypot(g.width, g.height);
 
-      function computeDetection() {
-        const dx = Math.cos(lookAngle);
-        const dy = Math.sin(lookAngle);
-        const vx = player.x - enemy.x;
-        const vy = player.y - enemy.y;
-        const dist = Math.hypot(vx, vy);
-        const overlap = dist <= 1e-4;
-        const cosA = !overlap ? Math.max(-1, Math.min(1, (dx * vx + dy * vy) / dist)) : 1;
-        const alphaDeg = overlap ? 0 : (Math.acos(cosA) * 180) / Math.PI;
-        const halfFov = fovDeg / 2;
-        const inAngle = overlap || cosA >= Math.cos((halfFov * Math.PI) / 180) - 1e-9;
-        const inDist = !useRange || dist <= maxRange;
-        return { dx, dy, vx, vy, dist, overlap, cosA, alphaDeg, halfFov, inAngle, inDist, detected: inAngle && inDist };
-      }
+        // Coordinate grid
+        let grid = "";
+        for (let x = Math.ceil(-g.ox / g.unit); x * g.unit < g.width - g.ox; x++) if (x) grid += `M${g.ox + x * g.unit} 0V${g.height}`;
+        for (let y = Math.ceil(-g.oy / g.unit); y * g.unit < g.height - g.oy; y++) if (y) grid += `M0 ${g.oy + y * g.unit}H${g.width}`;
+        g.add(`<path d="${grid}" stroke="var(--line)" opacity=".4"/>
+          <path d="M${g.ox} 0V${g.height}M0 ${g.oy}H${g.width}" stroke="var(--line)" stroke-width="1.5"/>`);
 
-      function syncUI() {
-        const d = computeDetection();
-        valFov.textContent = `${fovDeg}°`;
-        valRange.textContent = `${maxRange.toFixed(1)} u`;
-        rngRange.disabled = !useRange;
-        outAlpha.textContent = `${V.fmt(d.alphaDeg, 1)}°`;
-        outHalf.textContent = `${V.fmt(d.halfFov, 1)}°`;
-        outDist.textContent = `${V.fmt(d.dist)} u` + (useRange ? ` / ${maxRange.toFixed(1)}` : "");
-        outLook.textContent = `(${V.fmt(d.dx)}, ${V.fmt(d.dy)})`;
-
-        if (d.detected) {
-          badgeStatus.className = "viz-badge alert";
-          badgeStatus.textContent = "DETECTED";
-        } else if (d.inAngle && !d.inDist) {
-          badgeStatus.className = "viz-badge warn";
-          badgeStatus.textContent = "OUT OF RANGE";
-        } else {
-          badgeStatus.className = "viz-badge ok";
-          badgeStatus.textContent = "HIDDEN";
+        // View cone, fading out with distance
+        g.add(`<radialGradient id="cone" gradientUnits="userSpaceOnUse" cx="${e.x}" cy="${e.y}" r="${Math.max(g.width * 0.75, g.height)}">
+            <stop stop-color="var(--sight)" stop-opacity="${0.3 + 0.22 * glow}"/>
+            <stop offset="1" stop-color="var(--sight)" stop-opacity="${0.03 + 0.05 * glow}"/></radialGradient>
+          <path d="${g.arcPath(from, to, far, enemy)}L${e.x} ${e.y}Z" fill="url(#cone)" opacity="${show.beta}"/>
+          <path d="${g.arcPath(from, to, 38, enemy)}" fill="none" stroke="var(--ink)" stroke-width="2.5" opacity="${show.beta}"/>`);
+        for (const side of [1, -1]) {
+          const at = edgePoint(side), q = g.toPixel(at);
+          g.line(enemy, at, "sight", 2, `opacity="${show.beta}"`);
+          g.add(`<circle cx="${q.x}" cy="${q.y}" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2.5" opacity="${show.beta}"/>`);
         }
+
+        // x first, then y, from the origin (or from the enemy, for its direction)
+        const leg = (a, b, color, opacity) => {
+          if (!opacity) return;
+          const corner = { x: b.x, y: a.y }, style = `stroke-dasharray="5 4" opacity="${opacity}"`;
+          g.line(a, corner, color, 2.5, style);
+          g.line(corner, b, color, 2.5, style);
+        };
+        const zero = { x: 0, y: 0 };
+        leg(zero, enemy, "enemy", legs.E);
+        leg(zero, player, "player", legs.P);
+        leg(enemy, nose, "d", legs.d);
+
+        g.arrow(enemy, nose, "d", { width: 4.5, head: 15, opacity: show.d });
+        const eyes = [0.55, -0.55].map((a) => {
+          const q = polar(look + a, 10.5), gaze = polar(k.seen ? k.angle : look, 1.7);
+          return `<circle cx="${e.x + q.x}" cy="${e.y - q.y}" r="4" fill="#fff"/>
+            <circle cx="${e.x + q.x + gaze.x}" cy="${e.y - q.y - gaze.y}" r="2" fill="#15181e"/>`;
+        }).join("");
+        g.add(`<g opacity="${show.E}"><circle cx="${e.x}" cy="${e.y}" r="${ENEMY_RADIUS}" fill="var(--enemy)"/>${eyes}</g>
+          <g opacity="${show.P}"><circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS + 6}" fill="none" stroke="var(--player)" stroke-width="2.5" opacity="${glow}"/>
+          <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
+          <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text></g>`);
+
+        // Labels, most constrained first
+        g.block(enemy, ENEMY_RADIUS);
+        g.block(player, PLAYER_RADIUS + 6);
+        g.block(nose, 6);
+        for (const side of [1, -1]) g.block(edgePoint(side), 8);
+        g.label("d", d, [0, 0.8, -0.8, 1.4, -1.4, 2, -2].flatMap((a) => [8, 18].map((gap) => ({ at: nose, toward: look + a, gap }))), { opacity: show.d });
+        g.label("beta", beta, [half / 2, -half / 2, half * 0.75, -half * 0.75, half + 0.35, -half - 0.35].flatMap((a) => [52, 62].map((r) =>
+          ({ at: add(enemy, polar(look + a, r / g.unit)) }))), { opacity: show.beta });
+        g.label("E", m.id("E"), [0, 0.7, -0.7, 1.3, -1.3].map((a) => ({ at: enemy, toward: look + Math.PI + a, gap: ENEMY_RADIUS + 3 })),
+          { color: "c-enemy", opacity: show.E });
       }
 
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        const view = getView(w, h);
-        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P, { labels: false });
+      /* Interaction */
+      const degrees = (a) => Math.round(wrapAngle(a) / DEG);
+      const clearance = ENEMY_RADIUS + PLAYER_RADIUS + 28;
+      const moveEnemy = (p) => { state.enemy = figure.keepInside(p, { margin: figure.unit + 12, clearance, other: state.player }); };
+      const movePlayer = (p) => { state.player = figure.keepInside(p, { margin: PLAYER_RADIUS + 8, clearance, other: state.enemy }); };
+      const interact = (change) => (...args) => { intro.stop(); change(...args); update(); };
+      const angleTo = (p) => Math.atan2(p.y - state.enemy.y, p.x - state.enemy.x);
+      const setHalf = (a) => { state.half = clamp(Math.abs(wrapAngle(a)), HALF_MIN, HALF_MAX); };
+      const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
 
-        const d = computeDetection();
-        const ePos = worldToScreen(enemy.x, enemy.y, view);
-        const pPos = worldToScreen(player.x, player.y, view);
-        const aimWorld = { x: enemy.x + d.dx * 1.65, y: enemy.y + d.dy * 1.65 };
-        const aimPos = worldToScreen(aimWorld.x, aimWorld.y, view);
-
-        const coneR = (useRange ? maxRange : 14) * view.scale;
-        const halfRad = (fovDeg * Math.PI) / 360;
-        // Canvas Y is inverted so canvas angle = -lookAngle
-        const canvasAngle = -lookAngle;
-
-        // Detection cone
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(ePos.x, ePos.y);
-        ctx.arc(ePos.x, ePos.y, coneR, canvasAngle - halfRad, canvasAngle + halfRad);
-        ctx.closePath();
-        ctx.fillStyle = d.detected ? P.orange : P.amber;
-        ctx.globalAlpha = d.detected ? 0.34 : 0.16;
-        ctx.fill();
-        ctx.globalAlpha = d.detected ? 0.85 : 0.45;
-        ctx.strokeStyle = d.detected ? P.orange : P.amber;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        ctx.restore();
-
-        // Line of sight from enemy to player
-        ctx.save();
-        ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = d.detected ? P.orange : P.textMuted;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(ePos.x, ePos.y);
-        ctx.lineTo(pPos.x, pPos.y);
-        ctx.stroke();
-        ctx.restore();
-
-        // Enemy look direction arrow
-        V.drawArrow(ctx, ePos.x, ePos.y, aimPos.x, aimPos.y, {
-          color: P.blue,
-          width: 3,
-        });
-
-        // Enemy circle
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(ePos.x, ePos.y, 14, 0, Math.PI * 2);
-        ctx.fillStyle = P.red;
-        ctx.fill();
-        ctx.lineWidth = dragTarget === "enemy" || hoverTarget === "enemy" ? 3 : 2;
-        ctx.strokeStyle = P.handleRing;
-        ctx.stroke();
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "700 12px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("E", ePos.x, ePos.y + 0.5);
-        ctx.restore();
-
-        // Aim drag handle
-        V.drawHandle(ctx, aimPos.x, aimPos.y, {
-          color: P.blue,
-          radius: 6.5,
-          hover: hoverTarget === "aim",
-          active: dragTarget === "aim",
-        });
-
-        // Player circle
-        ctx.save();
-        if (d.detected) {
-          ctx.beginPath();
-          ctx.arc(pPos.x, pPos.y, 20, 0, Math.PI * 2);
-          ctx.fillStyle = P.orange;
-          ctx.globalAlpha = 0.25;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-        ctx.beginPath();
-        ctx.arc(pPos.x, pPos.y, 12, 0, Math.PI * 2);
-        ctx.fillStyle = d.detected ? P.orange : P.green;
-        ctx.fill();
-        ctx.lineWidth = dragTarget === "player" || hoverTarget === "player" ? 3 : 2;
-        ctx.strokeStyle = P.handleRing;
-        ctx.stroke();
-        ctx.fillStyle = "#0b1220";
-        ctx.font = "700 12px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("P", pPos.x, pPos.y + 0.5);
-        ctx.restore();
+      figure.handle({
+        name: "Enemy position", color: "enemy", min: -5, max: 5, position: () => state.enemy,
+        drag: interact(moveEnemy),
+        key: interact((x, y) => moveEnemy(add(state.enemy, { x: x * 0.1, y: y * 0.1 }))),
+        describe: () => ({ value: state.enemy.x, text: place(state.enemy) }),
+      });
+      for (const side of [1, -1]) figure.handle({
+        name: side > 0 ? "View angle, left edge" : "View angle, right edge", color: "ink",
+        min: 2 * HALF_MIN / DEG, max: 2 * HALF_MAX / DEG, position: () => edgePoint(side),
+        drag: interact((p) => setHalf(angleTo(p) - state.look)),
+        key: interact((x, y) => setHalf(clamp(state.half + (x + y) * 2 * DEG, HALF_MIN, HALF_MAX))),
+        describe: () => { const a = Math.round(2 * state.half / DEG); return { value: a, text: `${a} degrees` }; },
+      });
+      figure.handle({
+        name: "Look direction", color: "d", min: -180, max: 180, position: () => add(state.enemy, polar(state.look)),
+        drag: interact((p) => { state.look = angleTo(p); }),
+        key: interact((x, y) => { state.look = wrapAngle(state.look + (y - x) * 3 * DEG); }),
+        describe: () => { const a = degrees(state.look); return { value: a, text: `${a} degrees` }; },
+      });
+      figure.handle({
+        name: "Player position", color: "player", min: -5, max: 5, position: () => state.player,
+        drag: interact(movePlayer),
+        key: interact((x, y) => movePlayer(add(state.player, { x: x * 0.1, y: y * 0.1 }))),
+        describe: () => ({ value: state.player.x, text: `${place(state.player)}, ${solve().seen ? "seen" : "not seen"}` }),
       });
 
-      function hitTest(pos) {
-        const view = getView(stage.width, stage.height);
-        const pPos = worldToScreen(player.x, player.y, view);
-        const ePos = worldToScreen(enemy.x, enemy.y, view);
-        const aimPos = worldToScreen(
-          enemy.x + Math.cos(lookAngle) * 1.65,
-          enemy.y + Math.sin(lookAngle) * 1.65,
-          view
-        );
-        if (Math.hypot(pos.x - pPos.x, pos.y - pPos.y) <= 22) return "player";
-        if (Math.hypot(pos.x - aimPos.x, pos.y - aimPos.y) <= 20) return "aim";
-        if (Math.hypot(pos.x - ePos.x, pos.y - ePos.y) <= 22) return "enemy";
-        return null;
+      function update() {
+        const write = (p) => `(${format(p.x)}, ${format(p.y)})`;
+        out.enemyValue.textContent = write(state.enemy);
+        out.lookValue.textContent = write(polar(state.look));
+        out.betaValue.textContent = `${Math.round(2 * state.half / DEG)}°`;
+        out.playerValue.textContent = write(state.player);
+        out.answer.textContent = solve().seen ? "Yes" : "No";
+        figure.redraw();
+        wake();
       }
 
-      function stopDemo() {
-        demoPlaying = false;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        btnDemo.textContent = "Play Patrol Demo";
-      }
-
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          stopDemo();
-          const hit = hitTest(pos);
-          if (hit) {
-            dragTarget = hit;
-          } else {
-            dragTarget = "player";
-            const wp = screenToWorld(pos.x, pos.y, getView(stage.width, stage.height));
-            player.x = wp.x;
-            player.y = wp.y;
-          }
-          canvas.style.cursor = "grabbing";
-          syncUI();
-          stage.redraw();
-          return true;
-        },
-        onDrag(pos) {
-          const wp = screenToWorld(pos.x, pos.y, getView(stage.width, stage.height));
-          if (dragTarget === "player") {
-            player.x = Math.max(-5.8, Math.min(5.8, wp.x));
-            player.y = Math.max(-3.8, Math.min(3.8, wp.y));
-          } else if (dragTarget === "enemy") {
-            enemy.x = Math.max(-4.5, Math.min(4.5, wp.x));
-            enemy.y = Math.max(-3.0, Math.min(3.0, wp.y));
-          } else if (dragTarget === "aim") {
-            lookAngle = Math.atan2(wp.y - enemy.y, wp.x - enemy.x);
-          }
-          syncUI();
-          stage.redraw();
-        },
-        onUp() {
-          dragTarget = null;
-          canvas.style.cursor = hoverTarget ? "grab" : "default";
-          stage.redraw();
-        },
-        onHover(pos) {
-          const hit = hitTest(pos);
-          if (hit !== hoverTarget) {
-            hoverTarget = hit;
-            canvas.style.cursor = hit ? "grab" : "default";
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hoverTarget = null;
-          canvas.style.cursor = "default";
-          stage.redraw();
-        },
+      const wake = Diagram.animator((dt) => {
+        const playing = intro.step(dt);
+        let fading = explain.step(dt);
+        const ease = (value, target) => {
+          const next = Diagram.approach(value, target, dt);
+          fading ||= next !== target;
+          return next;
+        };
+        glow = ease(glow, solve().seen ? 1 : 0);
+        for (const key in legs) legs[key] = ease(legs[key], explain.focus() === key ? 1 : 0);
+        figure.redraw();
+        return playing || fading;
       });
+      // The enemy turns until it sees the player.
+      const intro = Diagram.intro(document.getElementById("figure"), { wake, play(t) {
+        state.look = (80 - 50 * t) * DEG;
+        update();
+      } });
 
-      function lerp(a, b, t) {
-        return a + (b - a) * (t * t * (3 - 2 * t));
-      }
-
-      function tickDemo(ts) {
-        rafId = null;
-        if (!demoPlaying) return;
-        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
-        lastTs = ts;
-        demoTime = (demoTime + dt) % 10;
-        enemy.x = 0;
-        enemy.y = 0;
-        if (demoTime < 2.2) {
-          const p = demoTime / 2.2;
-          player.x = lerp(-2.8, 0.1, p);
-          player.y = lerp(-0.8, 2.2, p);
-          lookAngle = Math.PI / 2;
-        } else if (demoTime < 4.5) {
-          const p = (demoTime - 2.2) / 2.3;
-          player.x = lerp(0.1, 0.0, p);
-          player.y = lerp(2.2, -2.4, p);
-          lookAngle = Math.PI / 2;
-        } else if (demoTime < 7.0) {
-          const p = (demoTime - 4.5) / 2.5;
-          player.x = 0.0;
-          player.y = -2.4;
-          lookAngle = lerp(Math.PI / 2, (3 * Math.PI) / 2, p);
-        } else {
-          const p = (demoTime - 7.0) / 3.0;
-          player.x = lerp(0.0, 2.9, Math.min(1, p * 1.4));
-          player.y = lerp(-2.4, -0.8, Math.min(1, p * 1.4));
-          lookAngle = lerp((3 * Math.PI) / 2, Math.PI, p);
-        }
-        syncUI();
-        stage.redraw();
-        rafId = requestAnimationFrame(tickDemo);
-      }
-
-      btnDemo.addEventListener("click", () => {
-        if (demoPlaying) {
-          stopDemo();
-        } else {
-          stopDemo();
-          demoPlaying = true;
-          demoTime = 0;
-          lastTs = 0;
-          btnDemo.textContent = "Pause Demo";
-          rafId = requestAnimationFrame(tickDemo);
-        }
-      });
-
-      btnReset.addEventListener("click", () => {
-        stopDemo();
-        enemy = { x: 0, y: 0 };
-        lookAngle = Math.PI / 2;
-        player = { x: -2.4, y: -0.8 };
-        fovDeg = 40;
-        maxRange = 4.8;
-        useRange = true;
-        rngFov.value = "40";
-        rngRange.value = "4.8";
-        chkRange.checked = true;
-        syncUI();
-        stage.redraw();
-      });
-
-      rngFov.addEventListener("input", () => {
-        fovDeg = parseInt(rngFov.value, 10);
-        syncUI();
-        stage.redraw();
-      });
-      rngRange.addEventListener("input", () => {
-        maxRange = parseFloat(rngRange.value);
-        syncUI();
-        stage.redraw();
-      });
-      chkRange.addEventListener("change", () => {
-        useRange = chkRange.checked;
-        syncUI();
-        stage.redraw();
-      });
-
-      syncUI();
+      Diagram.fitScreen(document.getElementById("figure"), { min: 180, max: 420 });
+      explain.sync();
+      update();
     })();
   </script>
 </body>
