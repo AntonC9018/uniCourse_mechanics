@@ -73,9 +73,28 @@
       let vy = 3;
       let t = 1;
       let playing = false;
+      let rafId = null;
       let dragging = false;
       let hovering = false;
       let lastTs = 0;
+
+      function stopAnim() {
+        playing = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        btnPlay.textContent = "Animate (1 s)";
+      }
+
+      function startAnim() {
+        stopAnim();
+        if (t >= 0.99) t = 0;
+        playing = true;
+        lastTs = 0;
+        btnPlay.textContent = "Pause";
+        rafId = requestAnimationFrame(tick);
+      }
 
       function getView(w, h) {
         const scale = Math.min(w / 10, h / 8);
@@ -278,36 +297,27 @@
       });
 
       function tick(ts) {
+        rafId = null;
         if (!playing) return;
         const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
         t += dt * 0.65;
         if (t >= 1) {
           t = 1;
-          playing = false;
-          btnPlay.textContent = "Animate (1 s)";
+          stopAnim();
         }
         updateReadouts();
         stage.redraw();
-        if (playing) requestAnimationFrame(tick);
+        if (playing) rafId = requestAnimationFrame(tick);
       }
 
       btnPlay.addEventListener("click", () => {
-        if (playing) {
-          playing = false;
-          btnPlay.textContent = "Animate (1 s)";
-        } else {
-          if (t >= 0.99) t = 0;
-          playing = true;
-          lastTs = 0;
-          btnPlay.textContent = "Pause";
-          requestAnimationFrame(tick);
-        }
+        if (playing) stopAnim();
+        else startAnim();
       });
 
       btnReset.addEventListener("click", () => {
-        playing = false;
-        btnPlay.textContent = "Animate (1 s)";
+        stopAnim();
         t = 1;
         vx = 1;
         vy = 3;
@@ -316,8 +326,7 @@
       });
 
       rngTime.addEventListener("input", () => {
-        playing = false;
-        btnPlay.textContent = "Animate (1 s)";
+        stopAnim();
         t = parseFloat(rngTime.value);
         updateReadouts();
         stage.redraw();
@@ -329,12 +338,9 @@
           vx = px;
           vy = py;
           t = 0;
-          playing = true;
-          lastTs = 0;
-          btnPlay.textContent = "Pause";
           updateReadouts();
           stage.redraw();
-          requestAnimationFrame(tick);
+          startAnim();
         });
       });
 

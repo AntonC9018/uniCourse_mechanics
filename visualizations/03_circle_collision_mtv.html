@@ -74,9 +74,18 @@
       let dragTarget = null;
       let hoverTarget = null;
       let sepAnim = null;
+      let rafId = null;
+
+      function cancelSep() {
+        sepAnim = null;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
 
       function resetPositions() {
-        sepAnim = null;
+        cancelSep();
         const w = stage.width || 640;
         const h = stage.height || 360;
         A.r = parseInt(rngRA.value, 10);
@@ -97,7 +106,7 @@
         const ny = d > 1e-6 ? dy / d : 0;
         const sumR = A.r + B.r;
         const overlap = Math.max(0, sumR - d);
-        const colliding = d < sumR - 0.5;
+        const colliding = d < sumR - 1e-3;
         return { dx, dy, d, nx, ny, sumR, overlap, colliding };
       }
 
@@ -121,12 +130,16 @@
           badgeState.className = "viz-badge ok";
           badgeState.textContent = "SEPARATED";
           outFormula.textContent =
-            `d = ${V.fmt(c.d, 1)} ≥ r_A + r_B = ${V.fmt(c.sumR, 1)}  →  gap = ${V.fmt(c.d - c.sumR, 1)} px (no overlap)`;
+            `d = ${V.fmt(c.d, 1)} ≥ r_A + r_B = ${V.fmt(c.sumR, 1)}  →  gap = ${V.fmt(Math.max(0, c.d - c.sumR), 1)} px (no overlap)`;
         }
       }
 
       const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
         V.clearBg(ctx, w, h, P);
+        A.x = Math.max(A.r + 6, Math.min(w - A.r - 6, A.x));
+        A.y = Math.max(A.r + 6, Math.min(h - A.r - 6, A.y));
+        B.x = Math.max(B.r + 6, Math.min(w - B.r - 6, B.x));
+        B.y = Math.max(B.r + 6, Math.min(h - B.r - 6, B.y));
         // Subtle background grid
         ctx.save();
         ctx.strokeStyle = P.gridMinor;
@@ -254,7 +267,7 @@
       let offset = { x: 0, y: 0 };
       V.attachDrag(canvas, {
         onDown(pos) {
-          sepAnim = null;
+          cancelSep();
           const hit = hitTest(pos);
           if (!hit) return false;
           dragTarget = hit;
@@ -284,9 +297,15 @@
             stage.redraw();
           }
         },
+        onLeave() {
+          hoverTarget = null;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
       });
 
       function runSeparate(ts) {
+        rafId = null;
         if (!sepAnim) return;
         if (!sepAnim.start) sepAnim.start = ts;
         const t = Math.min(1, (ts - sepAnim.start) / 480);
@@ -297,11 +316,12 @@
         B.y = sepAnim.b0.y + (sepAnim.b1.y - sepAnim.b0.y) * ease;
         syncUI();
         stage.redraw();
-        if (t < 1) requestAnimationFrame(runSeparate);
+        if (t < 1) rafId = requestAnimationFrame(runSeparate);
         else sepAnim = null;
       }
 
       btnSep.addEventListener("click", () => {
+        cancelSep();
         const c = compute();
         if (!c.colliding) return;
         const shift = c.overlap / 2 + 0.5;
@@ -312,7 +332,7 @@
           a1: { x: A.x - c.nx * shift, y: A.y - c.ny * shift },
           b1: { x: B.x + c.nx * shift, y: B.y + c.ny * shift },
         };
-        requestAnimationFrame(runSeparate);
+        rafId = requestAnimationFrame(runSeparate);
       });
 
       btnReset.addEventListener("click", resetPositions);

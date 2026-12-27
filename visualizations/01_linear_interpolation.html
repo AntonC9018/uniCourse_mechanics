@@ -79,9 +79,19 @@
       let dur = 2.0;
       let mode = "vec"; // "vec" | "blend"
       let playing = false;
+      let rafId = null;
       let lastTs = 0;
       let dragTarget = null;
       let hoverTarget = null;
+
+      function stopPlay() {
+        playing = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        btnPlay.textContent = "Play";
+      }
 
       function getView(w, h) {
         const scale = Math.min(w / 11.5, h / 8);
@@ -286,36 +296,35 @@
       });
 
       function tick(ts) {
+        rafId = null;
         if (!playing) return;
         const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
         p += dt / dur;
         if (p >= 1) {
           p = 1;
-          playing = false;
-          btnPlay.textContent = "Play";
+          stopPlay();
         }
         syncUI();
         stage.redraw();
-        if (playing) requestAnimationFrame(tick);
+        if (playing) rafId = requestAnimationFrame(tick);
       }
 
       btnPlay.addEventListener("click", () => {
         if (playing) {
-          playing = false;
-          btnPlay.textContent = "Play";
+          stopPlay();
         } else {
+          stopPlay();
           if (p >= 0.99) p = 0;
           playing = true;
           lastTs = 0;
           btnPlay.textContent = "Pause";
-          requestAnimationFrame(tick);
+          rafId = requestAnimationFrame(tick);
         }
       });
 
       btnReset.addEventListener("click", () => {
-        playing = false;
-        btnPlay.textContent = "Play";
+        stopPlay();
         S = { x: -3.0, y: -1.0 };
         E = { x: 3.5, y: 2.5 };
         p = 0.35;
@@ -326,8 +335,7 @@
       });
 
       rngP.addEventListener("input", () => {
-        playing = false;
-        btnPlay.textContent = "Play";
+        stopPlay();
         p = parseFloat(rngP.value);
         syncUI();
         stage.redraw();

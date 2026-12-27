@@ -82,12 +82,22 @@
 
       const V_SCALE = 0.42;
       let playing = false;
+      let rafId = null;
       let collided = false;
       let lastTs = 0;
       let dragTarget = null; // "va" | "vb" | "a" | "b"
       let hoverTarget = null;
       let lastImpulse = null;
       let initialKE = 0;
+
+      function stopPlay() {
+        playing = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        btnLaunch.textContent = collided ? "Resume" : "Launch";
+      }
 
       let A = { x: 185, y: 185, vx: 190, vy: 0, m: 3, r: 30 };
       let B = { x: 430, y: 185, vx: -40, vy: 0, m: 1, r: 22 };
@@ -99,10 +109,9 @@
 
       function applyPreset(name) {
         savedPreset = name;
-        playing = false;
         collided = false;
         lastImpulse = null;
-        btnLaunch.textContent = "Launch";
+        stopPlay();
         const w = stage.width || 640;
         const h = stage.height || 360;
         const cy = h * 0.52;
@@ -156,7 +165,7 @@
 
         if (lastImpulse) {
           outFormula.textContent =
-            `Impact! n̂=(${V.fmt(lastImpulse.nx)}, ${V.fmt(lastImpulse.ny)}), v_rel·n̂=${V.fmt(lastImpulse.vn, 1)}, impulse j=${V.fmt(lastImpulse.j, 1)} (e=${e.toFixed(2)})`;
+            `Impact! n̂=(${V.fmt(lastImpulse.nx)}, ${V.fmt(lastImpulse.ny)}), v_rel·n̂=${V.fmt(lastImpulse.vn, 1)}, impulse j=${V.fmt(lastImpulse.j, 1)} (e=${lastImpulse.e.toFixed(2)})`;
         } else {
           outFormula.textContent =
             `j = −(1 + ${e.toFixed(2)})·(v_rel · n̂) / (1/${A.m} + 1/${B.m})   |   v'_A = v_A − (j/m_A)n̂,  v'_B = v_B + (j/m_B)n̂`;
@@ -190,9 +199,9 @@
           const dy = B.y - A.y;
           const dist = Math.hypot(dx, dy);
           const minDist = A.r + B.r;
-          if (dist < minDist && dist > 1e-6) {
-            const nx = dx / dist;
-            const ny = dy / dist;
+          if (dist < minDist) {
+            const nx = dist > 1e-6 ? dx / dist : 1;
+            const ny = dist > 1e-6 ? dy / dist : 0;
             const overlap = minDist - dist;
             const invA = 1 / A.m;
             const invB = 1 / B.m;
@@ -215,7 +224,7 @@
               B.vx += j * invB * nx;
               B.vy += j * invB * ny;
               collided = true;
-              lastImpulse = { nx, ny, vn, j, x: A.x + nx * A.r, y: A.y + ny * A.r };
+              lastImpulse = { nx, ny, vn, j, e, x: A.x + nx * A.r, y: A.y + ny * A.r };
             }
           }
         }
@@ -224,6 +233,10 @@
       const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
         V.clearBg(ctx, w, h, P);
         const pad = 16;
+        for (const b of [A, B]) {
+          b.x = Math.max(pad + b.r, Math.min(w - pad - b.r, b.x));
+          b.y = Math.max(pad + b.r, Math.min(h - pad - b.r, b.y));
+        }
         ctx.strokeStyle = P.gridMajor;
         ctx.lineWidth = 2;
         ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
@@ -356,32 +369,45 @@
             stage.redraw();
           }
         },
+        onLeave() {
+          hoverTarget = null;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
       });
 
       function tick(ts) {
+        rafId = null;
         if (!playing) return;
         const dt = lastTs ? Math.min(0.035, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
         step(dt);
         syncUI();
         stage.redraw();
-        requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(tick);
       }
 
       btnLaunch.addEventListener("click", () => {
-        playing = !playing;
-        btnLaunch.textContent = playing ? "Pause" : "Resume";
         if (playing) {
+          stopPlay();
+        } else {
+          stopPlay();
+          playing = true;
+          btnLaunch.textContent = "Pause";
           if (!collided) initialKE = totalKE();
           lastTs = 0;
-          requestAnimationFrame(tick);
+          rafId = requestAnimationFrame(tick);
         }
       });
 
       btnReset.addEventListener("click", () => applyPreset(savedPreset));
       [rngMA, rngMB, rngE].forEach((el) =>
         el.addEventListener("input", () => {
-          initialKE = totalKE();
+          A.m = parseInt(rngMA.value, 10);
+          B.m = parseInt(rngMB.value, 10);
+          A.r = radiusForMass(A.m);
+          B.r = radiusForMass(B.m);
+          if (!collided) initialKE = totalKE();
           syncUI();
           stage.redraw();
         })

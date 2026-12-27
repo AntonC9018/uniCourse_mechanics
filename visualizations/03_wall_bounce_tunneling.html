@@ -79,9 +79,19 @@
 
       let mode = "bounce"; // "bounce" | "stuck" | "tunnel"
       let playing = false;
+      let rafId = null;
       let lastTs = 0;
       let dragVel = false;
       let hoverVel = false;
+
+      function stopPlay() {
+        playing = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        btnPlay.textContent = "Play";
+      }
 
       let ball = { x: 160, y: 170, vx: 260, vy: -150, r: 22 };
       let trail = [];
@@ -104,8 +114,7 @@
 
       function setupScenario(newMode) {
         mode = newMode;
-        playing = false;
-        btnPlay.textContent = "Play";
+        stopPlay();
         trail = [];
         flashWall = null;
         flashAlpha = 0;
@@ -130,7 +139,8 @@
           wrapFix.style.display = "inline-flex";
           lblFix.textContent = "Fix: only invert when moving outward + clamp";
           rngRest.value = "0.50";
-          ball = { x: A.right - 95, y: (A.top + A.bottom) * 0.5, vx: 420, vy: 0, r: 24 };
+          // Start 48 px from right wall edge so step 2 overshoots by 23.4 px > damped rebound 17.85 px!
+          ball = { x: A.right - 72, y: (A.top + A.bottom) * 0.5, vx: 420, vy: 0, r: 24 };
           statusText = chkFix.checked ? "Fix ON (clean bounce)" : "Bug ON (watch wall jitter!)";
           outNote.textContent = chkFix.checked
             ? "Fix ON: only invert velocity when pointing into the wall, and clamp x to wall − r."
@@ -139,7 +149,11 @@
           wrapFix.style.display = "inline-flex";
           lblFix.textContent = "Fix: Substepping (8 substeps)";
           rngRest.value = "0.95";
-          ball = { x: A.left + 64, y: (A.top + A.bottom) * 0.5, vx: 1150, vy: 0, r: 16 };
+          // Anchor velocity to barrier distance so frame 2 lands 0.5*step before barrier and frame 3 jumps 0.5*step past it at all viewport widths!
+          const startX = A.left + 52;
+          const bigDt = 0.09;
+          const tunnelVx = Math.max(920, (A.barrierX - startX) / (2.5 * bigDt));
+          ball = { x: startX, y: (A.top + A.bottom) * 0.5, vx: tunnelVx, vy: 0, r: 16 };
           statusText = chkFix.checked ? "Substepping ON" : "Discrete (1 step/frame)";
           outNote.textContent = chkFix.checked
             ? "Substepping ON: splitting Δt into 8 substeps catches the thin barrier before the ball skips across it."
@@ -230,10 +244,12 @@
                 ball.x = bx2 + ball.r;
                 ball.vx = -ball.vx * e;
               }
-              statusText = "Substep caught barrier!";
-              break;
-            }
-            if (!chkFix.checked && prevX + ball.r <= bx1 && ball.x - ball.r >= bx2) {
+              statusText = chkFix.checked ? "Substep caught barrier!" : "Hit barrier";
+            } else if (
+              !chkFix.checked &&
+              ((prevX + ball.r <= bx1 && ball.x - ball.r >= bx2) ||
+                (prevX - ball.r >= bx2 && ball.x + ball.r <= bx1))
+            ) {
               statusText = "TUNNELED THROUGH BARRIER!";
               flashWall = "barrier";
               flashAlpha = 1;
@@ -265,6 +281,10 @@
       const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
         V.clearBg(ctx, w, h, P);
         const A = arena(w, h);
+        if (mode === "bounce") {
+          ball.x = Math.max(A.left + ball.r, Math.min(A.right - ball.r, ball.x));
+          ball.y = Math.max(A.top + ball.r, Math.min(A.bottom - ball.r, ball.y));
+        }
 
         // Arena box
         ctx.fillStyle = P.surface;
@@ -367,6 +387,7 @@
       });
 
       function tick(ts) {
+        rafId = null;
         if (!playing) return;
         const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
@@ -385,7 +406,7 @@
         }
         syncUI();
         stage.redraw();
-        requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(tick);
       }
 
       V.attachDrag(canvas, {
@@ -427,20 +448,27 @@
             stage.redraw();
           }
         },
+        onLeave() {
+          hoverVel = false;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
       });
 
       btnPlay.addEventListener("click", () => {
-        playing = !playing;
-        btnPlay.textContent = playing ? "Pause" : "Play";
         if (playing) {
+          stopPlay();
+        } else {
+          stopPlay();
+          playing = true;
+          btnPlay.textContent = "Pause";
           lastTs = 0;
-          requestAnimationFrame(tick);
+          rafId = requestAnimationFrame(tick);
         }
       });
 
       btnStep.addEventListener("click", () => {
-        playing = false;
-        btnPlay.textContent = "Play";
+        stopPlay();
         stepPhysics(1 / 30);
         syncUI();
         stage.redraw();

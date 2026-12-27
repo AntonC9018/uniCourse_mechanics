@@ -82,6 +82,7 @@
       const SAP_BAR_H = 44;
       let broadPhase = "grid"; // "brute" | "grid" | "sap"
       let playing = true;
+      let rafId = null;
       let lastTs = 0;
       let balls = [];
       let candidatePairs = [];
@@ -93,6 +94,14 @@
       function arena(w, h) {
         const bottomPad = broadPhase === "sap" ? SAP_BAR_H + 10 : 12;
         return { left: 12, right: w - 12, top: 12, bottom: Math.max(140, h - bottomPad) };
+      }
+
+      function clampBallsToArena() {
+        const A = arena(stage.width || 640, stage.height || 410);
+        for (const b of balls) {
+          b.x = Math.max(A.left + b.r, Math.min(A.right - b.r, b.x));
+          b.y = Math.max(A.top + b.r, Math.min(A.bottom - b.r, b.y));
+        }
       }
 
       function spawnBalls(count) {
@@ -205,11 +214,11 @@
           const dy = b.y - a.y;
           const minD = a.r + b.r;
           const d2 = dx * dx + dy * dy;
-          if (d2 < minD * minD && d2 > 1e-8) {
+          if (d2 < minD * minD) {
             hits++;
             const d = Math.sqrt(d2);
-            const nx = dx / d;
-            const ny = dy / d;
+            const nx = d > 1e-6 ? dx / d : 1;
+            const ny = d > 1e-6 ? dy / d : 0;
             const overlap = minD - d;
             const invA = 1 / a.m;
             const invB = 1 / b.m;
@@ -255,6 +264,10 @@
       const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
         V.clearBg(ctx, w, h, P);
         const A = arena(w, h);
+        for (const b of balls) {
+          b.x = Math.max(A.left + b.r, Math.min(A.right - b.r, b.x));
+          b.y = Math.max(A.top + b.r, Math.min(A.bottom - b.r, b.y));
+        }
 
         // Uniform Grid overlay
         if (broadPhase === "grid") {
@@ -404,20 +417,32 @@
         },
       });
 
+      function stopLoop() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
       function tick(ts) {
+        rafId = null;
+        if (!playing) return;
         const dt = lastTs ? Math.min(0.032, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
-        if (playing) {
-          stepPhysics(dt);
-          syncUI();
-          stage.redraw();
-        }
-        requestAnimationFrame(tick);
+        stepPhysics(dt);
+        syncUI();
+        stage.redraw();
+        rafId = requestAnimationFrame(tick);
       }
 
       btnPlay.addEventListener("click", () => {
         playing = !playing;
         btnPlay.textContent = playing ? "Pause" : "Play";
+        stopLoop();
+        if (playing) {
+          lastTs = 0;
+          rafId = requestAnimationFrame(tick);
+        }
       });
 
       btnReset.addEventListener("click", () => {
@@ -441,6 +466,7 @@
       ].forEach(([btn, mode]) => {
         btn.addEventListener("click", () => {
           broadPhase = mode;
+          clampBallsToArena();
           computeBroadPhase();
           syncUI();
           stage.redraw();
@@ -451,7 +477,11 @@
         spawnBalls(parseInt(rngCount.value, 10));
         syncUI();
         stage.redraw();
-        requestAnimationFrame(tick);
+        if (playing) {
+          stopLoop();
+          lastTs = 0;
+          rafId = requestAnimationFrame(tick);
+        }
       });
     })();
   </script>

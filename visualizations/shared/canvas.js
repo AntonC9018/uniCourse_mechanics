@@ -24,12 +24,20 @@
   const themeListeners = new Set();
   const visibleListeners = new Set();
 
+  let lastNotifiedTheme = null;
+  function notifyTheme(theme) {
+    if (theme !== "light" && theme !== "dark") return;
+    if (theme === lastNotifiedTheme) return;
+    lastNotifiedTheme = theme;
+    themeListeners.forEach((fn) => fn(theme));
+  }
+
   function applyTheme(theme) {
     if (theme !== "light" && theme !== "dark") return;
     if (document.documentElement.dataset.theme !== theme) {
       document.documentElement.dataset.theme = theme;
     }
-    themeListeners.forEach((fn) => fn(theme));
+    notifyTheme(theme);
   }
 
   applyTheme(detectInitialTheme());
@@ -121,7 +129,7 @@
     new MutationObserver(() => {
       const t = document.documentElement.dataset.theme;
       if (t === "light" || t === "dark") {
-        themeListeners.forEach((fn) => fn(t));
+        notifyTheme(t);
       }
     }).observe(document.documentElement, {
       attributes: true,
@@ -277,6 +285,7 @@
   function drawCartesianGrid(ctx, ox, oy, scale, w, h, P, opts = {}) {
     const step = opts.step || 1;
     const pxStep = step * scale;
+    if (!Number.isFinite(pxStep) || pxStep <= 0) return;
     const minX = Math.floor(-ox / pxStep) - 1;
     const maxX = Math.ceil((w - ox) / pxStep) + 1;
     const minY = Math.floor(-(h - oy) / pxStep) - 1;

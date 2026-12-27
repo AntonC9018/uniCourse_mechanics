@@ -85,13 +85,14 @@
         const vx = player.x;
         const vy = player.y;
         const vLen = Math.hypot(vx, vy);
+        const overlap = vLen <= 1e-4;
         const dot = dx * vx + dy * vy;
-        const cosAlpha = vLen > 1e-6 ? Math.max(-1, Math.min(1, dot / vLen)) : 1;
-        const alphaDeg = (Math.acos(cosAlpha) * 180) / Math.PI;
+        const cosAlpha = !overlap ? Math.max(-1, Math.min(1, dot / vLen)) : 1;
+        const alphaDeg = !overlap ? (Math.acos(cosAlpha) * 180) / Math.PI : 0;
         const halfBeta = betaDeg / 2;
         const threshold = Math.cos((halfBeta * Math.PI) / 180);
-        const detected = vLen > 0.05 && cosAlpha >= threshold - 1e-9;
-        return { dx, dy, vx, vy, vLen, dot, cosAlpha, alphaDeg, halfBeta, threshold, detected };
+        const detected = !overlap && cosAlpha >= threshold - 1e-9;
+        return { dx, dy, vx, vy, vLen, overlap, dot, cosAlpha, alphaDeg, halfBeta, threshold, detected };
       }
 
       function syncUI() {
@@ -100,6 +101,13 @@
         outD.textContent = `(${V.fmt(c.dx)}, ${V.fmt(c.dy)})`;
         outV.textContent = `(${V.fmt(c.vx)}, ${V.fmt(c.vy)})  |v|=${V.fmt(c.vLen)}`;
         outDot.textContent = V.fmt(c.dot);
+        if (c.overlap) {
+          outCos.textContent = `undef vs ${V.fmt(c.threshold)}`;
+          outFormula.textContent = `P = E (|v| = 0, angle α undefined — cannot divide by |v|)`;
+          badgeStatus.className = "viz-badge warn";
+          badgeStatus.textContent = "OVERLAP (|v|=0)";
+          return;
+        }
         outCos.textContent = `${V.fmt(c.cosAlpha)} vs ${V.fmt(c.threshold)}`;
         outFormula.textContent =
           `cos(α) = (d̂ · v) / |v| = ${V.fmt(c.dot)} / ${V.fmt(c.vLen)} = ${V.fmt(c.cosAlpha)} ` +

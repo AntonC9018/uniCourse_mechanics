@@ -71,8 +71,28 @@
       let animScale = 1.0; // multiplier for scaling animation
       let animating = false;
       let animStart = 0;
+      let rafId = null;
       let dragMode = null; // "dir" | "vel"
       let hoverMode = null;
+
+      function stopAnim() {
+        animating = false;
+        animScale = 1;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function startAnim() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        animating = true;
+        animStart = 0;
+        rafId = requestAnimationFrame(runAnim);
+      }
 
       function getView(w, h) {
         const scale = Math.min(w / 12, h / 9.5);
@@ -218,8 +238,7 @@
           const dy = Math.sin(angleRad);
           const dirPt = worldToScreen(dx, dy, view);
           const velPt = worldToScreen(dx * speed, dy * speed, view);
-          animating = false;
-          animScale = 1;
+          stopAnim();
 
           if (Math.hypot(pos.x - dirPt.x, pos.y - dirPt.y) <= 22) {
             dragMode = "dir";
@@ -276,41 +295,35 @@
       });
 
       function runAnim(ts) {
+        rafId = null;
         if (!animating) return;
         if (!animStart) animStart = ts;
         const p = Math.min(1, (ts - animStart) / 1300);
         const eased = 1 - Math.pow(1 - p, 3);
-        const startRatio = speed > 0.05 ? Math.min(1, 1 / speed) : 0;
+        const startRatio = speed > 0.05 ? 1 / speed : 0;
         animScale = startRatio + (1 - startRatio) * eased;
         syncUI();
         stage.redraw();
         if (p < 1) {
-          requestAnimationFrame(runAnim);
+          rafId = requestAnimationFrame(runAnim);
         } else {
-          animating = false;
-          animScale = 1;
+          stopAnim();
           syncUI();
           stage.redraw();
         }
       }
 
-      btnScale.addEventListener("click", () => {
-        animating = true;
-        animStart = 0;
-        requestAnimationFrame(runAnim);
-      });
+      btnScale.addEventListener("click", startAnim);
 
       rngSpeed.addEventListener("input", () => {
-        animating = false;
-        animScale = 1;
+        stopAnim();
         speed = parseFloat(rngSpeed.value);
         syncUI();
         stage.redraw();
       });
 
       rngAngle.addEventListener("input", () => {
-        animating = false;
-        animScale = 1;
+        stopAnim();
         angleRad = (parseFloat(rngAngle.value) * Math.PI) / 180;
         syncUI();
         stage.redraw();
@@ -321,10 +334,8 @@
           const [px, py] = btn.dataset.preset.split(",").map(Number);
           angleRad = Math.atan2(py, px);
           speed = Math.hypot(px, py);
-          animating = true;
-          animStart = 0;
           syncUI();
-          requestAnimationFrame(runAnim);
+          startAnim();
         });
       });
 

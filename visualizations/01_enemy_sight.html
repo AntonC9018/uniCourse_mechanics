@@ -82,6 +82,7 @@
       let demoPlaying = false;
       let demoTime = 0;
       let lastTs = 0;
+      let rafId = null;
 
       function getView(w, h) {
         const scale = Math.min(w / 12.5, h / 8.5);
@@ -102,12 +103,13 @@
         const vx = player.x - enemy.x;
         const vy = player.y - enemy.y;
         const dist = Math.hypot(vx, vy);
-        const cosA = dist > 1e-6 ? Math.max(-1, Math.min(1, (dx * vx + dy * vy) / dist)) : 1;
-        const alphaDeg = (Math.acos(cosA) * 180) / Math.PI;
+        const overlap = dist <= 1e-4;
+        const cosA = !overlap ? Math.max(-1, Math.min(1, (dx * vx + dy * vy) / dist)) : 1;
+        const alphaDeg = overlap ? 0 : (Math.acos(cosA) * 180) / Math.PI;
         const halfFov = fovDeg / 2;
-        const inAngle = dist > 0.05 && cosA >= Math.cos((halfFov * Math.PI) / 180) - 1e-9;
+        const inAngle = overlap || cosA >= Math.cos((halfFov * Math.PI) / 180) - 1e-9;
         const inDist = !useRange || dist <= maxRange;
-        return { dx, dy, vx, vy, dist, cosA, alphaDeg, halfFov, inAngle, inDist, detected: inAngle && inDist };
+        return { dx, dy, vx, vy, dist, overlap, cosA, alphaDeg, halfFov, inAngle, inDist, detected: inAngle && inDist };
       }
 
       function syncUI() {
@@ -246,6 +248,10 @@
 
       function stopDemo() {
         demoPlaying = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         btnDemo.textContent = "Play Patrol Demo";
       }
 
@@ -305,6 +311,7 @@
       }
 
       function tickDemo(ts) {
+        rafId = null;
         if (!demoPlaying) return;
         const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
@@ -334,18 +341,19 @@
         }
         syncUI();
         stage.redraw();
-        requestAnimationFrame(tickDemo);
+        rafId = requestAnimationFrame(tickDemo);
       }
 
       btnDemo.addEventListener("click", () => {
         if (demoPlaying) {
           stopDemo();
         } else {
+          stopDemo();
           demoPlaying = true;
           demoTime = 0;
           lastTs = 0;
           btnDemo.textContent = "Pause Demo";
-          requestAnimationFrame(tickDemo);
+          rafId = requestAnimationFrame(tickDemo);
         }
       });
 
