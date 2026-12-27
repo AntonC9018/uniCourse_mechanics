@@ -1,3 +1,9 @@
+---
+slug: en/balls/lab
+---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/balls/lab/)
+<!-- course-site-backlink:end -->
 # Lab 3
 
 - [Main video with the theory](https://www.youtube.com/watch?v=eED4bSkYCB8)
@@ -65,6 +71,12 @@ Optionally:
 - Fix up the objects' positions by moving them in separate directions along the normal until they barely touch.
 - Prevent repetitive collision responses by only doing it if the objects' velocities point toward each other (use dot product).
 
+<!-- <visualization src="03_circle_collision_mtv.html" title="Circle-Circle Collision & MTV Separation"> -->
+
+[▶ Circle-Circle Collision & MTV Separation (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#21-no-mass)
+
+<!-- </visualization> -->
+
 ### 2.2. Momentum
 
 - Add mass to objects.
@@ -75,6 +87,12 @@ Optionally:
 
 Advanced:
 - Implement energy loss during a collision event (non-elastic collisions).
+
+<!-- <visualization src="03_elastic_impulse.html" title="Elastic & Inelastic Collision Impulse"> -->
+
+[▶ Elastic & Inelastic Collision Impulse (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#22-momentum)
+
+<!-- </visualization> -->
   
 ### 2.3. Broad phase optimizations
 

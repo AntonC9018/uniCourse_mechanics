@@ -1,3 +1,9 @@
+---
+slug: en/grid/lab
+---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/grid/lab/)
+<!-- course-site-backlink:end -->
 # Lab 2
 
 - [Videos (ru)](https://www.youtube.com/watch?v=Ld4d6fNzGjw&list=PL4sUOB8DjVlV5CyKBtPuIinU4f6wp5BCa)

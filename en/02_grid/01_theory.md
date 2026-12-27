@@ -1,3 +1,9 @@
+---
+slug: en/grid/theory
+---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/grid/theory/)
+<!-- course-site-backlink:end -->
 # Grid 2D physics simulations
 
 ## Quick plan
@@ -44,7 +50,11 @@ which you might never use.
 
 When equally sized cells are arranged one next to the other, without gaps, it's called a grid. 
 
-![](../../animations/02_grid.gif)
+<!-- <visualization src="02_grid_basics.html" title="2D Grid & Screen Space Scaling"> -->
+
+[▶ 2D Grid & Screen Space Scaling (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-cells-coordinates)
+
+<!-- </visualization> -->
 
 Each cell has a coordinate.
 In 2d games the top-left cell usually has coordinates $` x=0, y=0 `$, 
@@ -52,7 +62,11 @@ with $` x `$ growing to the right, and $` y `$ growing downwards.
 The size of a cell is usually exactly $` 1 `$.
 This makes it easy to know the coordinates of any one cell.
 
-![](../../animations/02_grid_coords.gif)
+<!-- <visualization src="02_grid_coords.html" title="Grid Coordinates & Floor Snapping"> -->
+
+[▶ Grid Coordinates & Floor Snapping (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-cells-coordinates)
+
+<!-- </visualization> -->
 
 ### Screen coordinates
 
@@ -124,7 +138,11 @@ Note that the cells are usually set to start at their top-left corner.
 That is **position $` x=0, y=0 `$ in grid space is the position of the top-left 
 corner of the top-left cell**. The cell **starts** at $` 0,0 `$ but keeps going until $` 1,1 `$
 
-![grid space to world space animation](../../animations/02_grid_world_space.gif)
+<!-- <visualization src="02_grid_world_space.html" title="Grid Space to World Space Mapping"> -->
+
+[▶ Grid Space to World Space Mapping (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-to-world)
+
+<!-- </visualization> -->
 
 Since in Unity the positions are 3-dimensional, 
 the Z should be set to any fixed value, like 0.
@@ -543,9 +561,17 @@ so we'll focus on those.
 
 The idea is to check each consecutive cell in a straight line.
 
-![](../../animations/02_raycast_orthogonal.gif)
+<!-- <visualization src="02_raycast_orthogonal.html" title="Orthogonal Grid Raycast"> -->
 
-![](../../animations/02_raycast_diagonal.gif)
+[▶ Orthogonal Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
+
+<!-- </visualization> -->
+
+<!-- <visualization src="02_raycast_diagonal.html" title="Diagonal Grid Raycast"> -->
+
+[▶ Diagonal Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
+
+<!-- </visualization> -->
 
 ```cs
 static IEnumerable<IntVector2> GetConsecutiveCells(
@@ -604,7 +630,11 @@ static (Obj Object, IntVector2 Position)? Raycast(
 
 Only check a limited number of consecutive cells.
 
-![](../../animations/02_raycast_distance.gif)
+<!-- <visualization src="02_raycast_distance.html" title="Distance-Limited Grid Raycast"> -->
+
+[▶ Distance-Limited Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
+
+<!-- </visualization> -->
 
 ```cs
 static (Obj Object, IntVector2 Position, int Distance)? Raycast(

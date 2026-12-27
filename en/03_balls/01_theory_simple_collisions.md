@@ -1,3 +1,9 @@
+---
+slug: en/balls/theory-simple-collisions
+---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/balls/theory-simple-collisions/)
+<!-- course-site-backlink:end -->
 # Basic 2D Physics
 
 ## 2D Movement
@@ -7,6 +13,12 @@
 4. What is a collision
 5. Momentum, momentum transfer on collision with walls
 6. Tunneling
+
+<!-- <visualization src="03_wall_bounce_tunneling.html" title="Wall Collisions, Stuck-in-Wall Bug & Tunneling"> -->
+
+[▶ Wall Collisions, Stuck-in-Wall Bug & Tunneling (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-simple-collisions/#2d-movement)
+
+<!-- </visualization> -->
 
 ## Resources:
 
