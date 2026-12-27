@@ -51,9 +51,9 @@ const Diagram = (() => {
         g.add(`<g opacity="${opacity}"><path d="M${a.x} ${a.y}L${nx} ${ny}" stroke="var(--${color})" stroke-width="${width}"/>
           <path d="M${tx} ${ty}L${nx - uy * half} ${ny + ux * half}L${nx + uy * half} ${ny - ux * half}Z" fill="var(--${color})"/></g>`);
       },
-      /** Path data of an arc around the origin; the radius is in pixels. */
-      arcPath(from, to, radius) {
-        const p = (a) => `${g.ox + Math.cos(a) * radius} ${g.oy - Math.sin(a) * radius}`;
+      /** Path data of an arc around `center`; the radius is in pixels. */
+      arcPath(from, to, radius, center = { x: 0, y: 0 }) {
+        const c = g.toPixel(center), p = (a) => `${c.x + Math.cos(a) * radius} ${c.y - Math.sin(a) * radius}`;
         return `M${p(from)}A${radius} ${radius} 0 ${Math.abs(to - from) > Math.PI ? 1 : 0} ${to > from ? 0 : 1} ${p(to)}`;
       },
       /** Reserves a disc that labels must stay off. */
@@ -129,10 +129,11 @@ const Diagram = (() => {
         handles.push({ el, position, describe });
         host.append(el);
       },
-      /** Nearest point that keeps a disc of `margin` pixels in the figure and `clearance` pixels off the origin. */
-      keepInside(p, { margin, clearance }) {
-        const m = margin / g.unit;
-        const q = polar(Math.atan2(p.y, p.x), Math.max(clearance / g.unit, Math.hypot(p.x, p.y)));
+      /** Nearest point that keeps a disc of `margin` pixels in the figure and `clearance` pixels off `other`. */
+      keepInside(p, { margin, clearance, other = { x: 0, y: 0 } }) {
+        const m = margin / g.unit, dx = p.x - other.x, dy = p.y - other.y;
+        const away = polar(Math.atan2(dy, dx), Math.max(clearance / g.unit, Math.hypot(dx, dy)));
+        const q = { x: other.x + away.x, y: other.y + away.y };
         return {
           x: clamp(q.x, -g.ox / g.unit + m, (g.width - g.ox) / g.unit - m),
           y: clamp(q.y, (g.oy - g.height) / g.unit + m, g.oy / g.unit - m),
@@ -191,7 +192,7 @@ const Diagram = (() => {
   function animator(step) {
     let last = 0, running = false;
     const frame = (now) => {
-      running = step(Math.min(50, now - last));
+      running = step(clamp(now - last, 0, 50)); // a frame can be stamped earlier than the wake-up
       last = now;
       if (running) requestAnimationFrame(frame);
     };
@@ -203,5 +204,92 @@ const Diagram = (() => {
     };
   }
 
-  return { create, fitScreen, animator, math, clamp, wrapAngle, polar, smoothstep, format, reducedMotion };
+  /** Moves `value` towards `target`; returns `target` itself on arrival. */
+  const approach = (value, target, dt) =>
+    reducedMotion || Math.abs(target - value) < 0.01 ? target : value + (target - value) * (1 - Math.exp(-dt / 70));
+
+  /** Markup of a formula symbol that opens its explanation. */
+  const termButton = (terms) => (key, x) =>
+    `<button type="button" class="term" data-term="${key}" aria-pressed="false" aria-label="${terms[key].name}">${math.render(x)}</button>`;
+
+  /** Links the term buttons in `formula` to one fixed explanation slot with ‹ › buttons.
+      terms: { key: { name, parts, formula, text } }, in reading order; `parts` is what a term highlights.
+      `parts` lists every part of the picture; wake() must lead to step(dt) calls, which fade `visibility`. */
+  function explainer({ terms, parts, formula, explanation, wake }) {
+    const keys = Object.keys(terms), buttons = formula.querySelectorAll("[data-term]");
+    // All explanations share one grid cell, so its height never changes.
+    explanation.innerHTML = `<button type="button" class="step" aria-label="Previous explanation">‹</button>
+      <div class="stack" aria-live="polite">${keys.map((key) => `<div data-explains="${key}">
+        <div class="explained">${math.render(terms[key].formula)}</div><p>${terms[key].text}</p></div>`).join("")}</div>
+      <button type="button" class="step" aria-label="Next explanation">›</button>`;
+
+    let current = keys[0]; // explanation on show
+    let hovered = null;    // term under the mouse
+    let pinned = false;    // whether `current` is highlighted in the picture
+    const visibility = Object.fromEntries(parts.map((p) => [p, 1]));
+    const focus = () => hovered ?? (pinned ? current : null);
+
+    function sync() {
+      const shown = hovered ?? current;
+      for (const el of explanation.querySelectorAll("[data-explains]")) el.classList.toggle("shown", el.dataset.explains === shown);
+      for (const el of buttons) {
+        el.classList.toggle("shown", el.dataset.term === shown);
+        el.setAttribute("aria-pressed", pinned && el.dataset.term === current);
+      }
+      wake();
+    }
+    const select = (key) => { pinned = !(pinned && key === current); current = key; sync(); };
+    for (const el of buttons) {
+      const key = el.dataset.term;
+      el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovered = key; sync(); } });
+      el.addEventListener("pointerleave", () => { hovered = null; sync(); });
+      el.addEventListener("click", () => select(key));
+    }
+    explanation.querySelectorAll(".step").forEach((el, i) => el.addEventListener("click", () => {
+      const next = keys.indexOf(current) + (i ? 1 : -1);
+      pinned = false;
+      select(keys[(next + keys.length) % keys.length]);
+    }));
+    document.addEventListener("pointerdown", (e) => {
+      if (pinned && !e.target.closest("[data-term], .handle, .explanation")) { pinned = false; sync(); }
+    });
+
+    return {
+      visibility, focus, sync,
+      /** Fades the parts; returns whether it needs more frames. */
+      step(dt) {
+        let moving = false;
+        for (const part of parts) {
+          const target = !focus() || terms[focus()].parts.includes(part) ? 1 : 0.15;
+          visibility[part] = approach(visibility[part], target, dt);
+          moving ||= visibility[part] !== target;
+        }
+        return moving;
+      },
+    };
+  }
+
+  /** A demonstration that plays once when `host` comes into view: play(t) with t from 0 to 1. stop() ends it. */
+  function intro(host, { delay = 900, length = 3200, play, wake }) {
+    let time = Infinity;
+    if (!reducedMotion) {
+      const seen = new IntersectionObserver((entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        seen.disconnect();
+        if (time === Infinity) { time = 0; wake(); }
+      }, { threshold: 0.6 });
+      seen.observe(host);
+    }
+    return {
+      stop() { time = -Infinity; },
+      step(dt) {
+        if (!(time >= 0 && time < delay + length)) return false;
+        time += dt;
+        play(smoothstep((time - delay) / length));
+        return true;
+      },
+    };
+  }
+
+  return { create, fitScreen, animator, approach, termButton, explainer, intro, math, clamp, wrapAngle, polar, smoothstep, format, reducedMotion };
 })();
