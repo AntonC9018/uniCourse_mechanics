@@ -1,0 +1,5 @@
+/* Numbers the chapters in the sidebar only: titles and previous/next links stay as they are. */
+.sidebar-content .top-level { counter-reset: chapter; }
+.sidebar-content .top-level > li { counter-increment: chapter; }
+.sidebar-content .top-level > li > a > span:first-child::before,
+.sidebar-content .top-level > li > details > summary .large::before { content: counter(chapter) ". "; }

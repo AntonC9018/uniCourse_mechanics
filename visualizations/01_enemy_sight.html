@@ -16,12 +16,6 @@
   </style>
 </head>
 <body>
-  <main class="viz-shell">
-    <div class="diagram" id="figure"></div>
-    <div class="formula" id="formula"></div>
-    <section class="explanation" id="explanation" aria-label="Explanation"></section>
-    <p class="hint">Drag any point. Tap any symbol for its explanation.</p>
-  </main>
   <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
   <script src="./shared/diagram.js"></script>
@@ -59,24 +53,23 @@
           formula: [E, d, beta, P].join(`<mo separator="true">,</mo>`) + `<mo>→</mo><mtext>yes or no?</mtext>`,
           text: `You can tell from the picture. The code only gets these numbers. How can it find out?` },
       };
-      const PARTS = ["E", "d", "beta", "P"];
-      const term = Diagram.termButton(TERMS);
-      const formula = document.getElementById("formula");
-      const VALUES = ["enemyValue", "lookValue", "betaValue", "playerValue"];
-      formula.innerHTML = term("E", E) + term("d", d) + term("beta", beta) + term("P", P) +
-        VALUES.map((id) => `<math class="value"><mtext id="${id}"></mtext></math>`).join("") +
-        `<button type="button" class="term question" data-term="seen" aria-pressed="false">Does the enemy see the player? <b id="answer"></b></button>`;
-      const out = Object.fromEntries([...VALUES, "answer"].map((id) => [id, document.getElementById(id)]));
 
-      const explain = Diagram.explainer({ terms: TERMS, parts: PARTS, formula, wake: () => wake(),
-        explanation: document.getElementById("explanation") });
-      let glow = 0; // 0 = not seen, 1 = seen
-      const legs = { E: 0, d: 0, P: 0 }; // the x and y of a point, drawn while its symbol is highlighted
-
-      /* Picture */
-      const figure = Diagram.create(document.getElementById("figure"), {
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("E", E) + term("d", d) + term("beta", beta) + term("P", P) +
+          value("enemy") + value("look") + value("beta") + value("player") +
+          `<button type="button" class="term question" data-term="seen" aria-pressed="false">Does the enemy see the player? <b data-value="answer"></b></button>`,
+        values() {
+          const write = (p) => `(${format(p.x)}, ${format(p.y)})`;
+          return { enemy: write(state.enemy), look: write(polar(state.look)), beta: `${Math.round(2 * state.half / DEG)}°`,
+            player: write(state.player), answer: solve().seen ? "Yes" : "No" };
+        },
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
         draw,
+        // The legs are the x and y of a point, drawn while its symbol is highlighted.
+        fades: { glow: () => solve().seen, legsE: (focus) => focus === "E", legsD: (focus) => focus === "d", legsP: (focus) => focus === "P" },
+        // The enemy turns until it sees the player.
+        intro(t) { state.look = (80 - 50 * t) * DEG; },
       });
 
       /** Where the handle of a view edge sits: closer in when the figure's border is in the way. */
@@ -89,8 +82,8 @@
         return add(state.enemy, { x: dir.x * r, y: dir.y * r });
       }
 
-      function draw(g) {
-        const k = solve(), show = explain.visibility, { enemy, player, look, half } = state;
+      function draw(g, show, { glow, legsE, legsD, legsP }) {
+        const k = solve(), { enemy, player, look, half } = state;
         const e = g.toPixel(enemy), p = g.toPixel(player), nose = add(enemy, polar(look));
         const from = look - half, to = look + half, far = Math.hypot(g.width, g.height);
 
@@ -121,9 +114,9 @@
           g.line(corner, b, color, 2.5, style);
         };
         const zero = { x: 0, y: 0 };
-        leg(zero, enemy, "enemy", legs.E);
-        leg(zero, player, "player", legs.P);
-        leg(enemy, nose, "d", legs.d);
+        leg(zero, enemy, "enemy", legsE);
+        leg(zero, player, "player", legsP);
+        leg(enemy, nose, "d", legsD);
 
         g.arrow(enemy, nose, "d", { width: 4.5, head: 15, opacity: show.d });
         const eyes = [0.55, -0.55].map((a) => {
@@ -148,75 +141,42 @@
           { color: "c-enemy", opacity: show.E });
       }
 
-      /* Interaction */
+      /* Points */
       const degrees = (a) => Math.round(wrapAngle(a) / DEG);
       const clearance = ENEMY_RADIUS + PLAYER_RADIUS + 28;
       const moveEnemy = (p) => { state.enemy = figure.keepInside(p, { margin: figure.unit + 12, clearance, other: state.player }); };
       const movePlayer = (p) => { state.player = figure.keepInside(p, { margin: PLAYER_RADIUS + 8, clearance, other: state.enemy }); };
-      const interact = (change) => (...args) => { intro.stop(); change(...args); update(); };
       const angleTo = (p) => Math.atan2(p.y - state.enemy.y, p.x - state.enemy.x);
       const setHalf = (a) => { state.half = clamp(Math.abs(wrapAngle(a)), HALF_MIN, HALF_MAX); };
       const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
 
-      figure.handle({
+      handle({
         name: "Enemy position", color: "enemy", min: -5, max: 5, position: () => state.enemy,
-        drag: interact(moveEnemy),
-        key: interact((x, y) => moveEnemy(add(state.enemy, { x: x * 0.1, y: y * 0.1 }))),
+        drag: moveEnemy,
+        key: (x, y) => moveEnemy(add(state.enemy, { x: x * 0.1, y: y * 0.1 })),
         describe: () => ({ value: state.enemy.x, text: place(state.enemy) }),
       });
-      for (const side of [1, -1]) figure.handle({
+      for (const side of [1, -1]) handle({
         name: side > 0 ? "View angle, left edge" : "View angle, right edge", color: "ink",
         min: 2 * HALF_MIN / DEG, max: 2 * HALF_MAX / DEG, position: () => edgePoint(side),
-        drag: interact((p) => setHalf(angleTo(p) - state.look)),
-        key: interact((x, y) => setHalf(clamp(state.half + (x + y) * 2 * DEG, HALF_MIN, HALF_MAX))),
+        drag: (p) => setHalf(angleTo(p) - state.look),
+        key: (x, y) => setHalf(clamp(state.half + (x + y) * 2 * DEG, HALF_MIN, HALF_MAX)),
         describe: () => { const a = Math.round(2 * state.half / DEG); return { value: a, text: `${a} degrees` }; },
       });
-      figure.handle({
+      handle({
         name: "Look direction", color: "d", min: -180, max: 180, position: () => add(state.enemy, polar(state.look)),
-        drag: interact((p) => { state.look = angleTo(p); }),
-        key: interact((x, y) => { state.look = wrapAngle(state.look + (y - x) * 3 * DEG); }),
+        drag: (p) => { state.look = angleTo(p); },
+        key: (x, y) => { state.look = wrapAngle(state.look + (y - x) * 3 * DEG); },
         describe: () => { const a = degrees(state.look); return { value: a, text: `${a} degrees` }; },
       });
-      figure.handle({
-        name: "Player position", color: "player", min: -5, max: 5, position: () => state.player,
-        drag: interact(movePlayer),
-        key: interact((x, y) => movePlayer(add(state.player, { x: x * 0.1, y: y * 0.1 }))),
+      handle({
+        name: "Player position", color: "player", suggest: true, min: -5, max: 5, position: () => state.player,
+        drag: movePlayer,
+        key: (x, y) => movePlayer(add(state.player, { x: x * 0.1, y: y * 0.1 })),
         describe: () => ({ value: state.player.x, text: `${place(state.player)}, ${solve().seen ? "seen" : "not seen"}` }),
       });
 
-      function update() {
-        const write = (p) => `(${format(p.x)}, ${format(p.y)})`;
-        out.enemyValue.textContent = write(state.enemy);
-        out.lookValue.textContent = write(polar(state.look));
-        out.betaValue.textContent = `${Math.round(2 * state.half / DEG)}°`;
-        out.playerValue.textContent = write(state.player);
-        out.answer.textContent = solve().seen ? "Yes" : "No";
-        figure.redraw();
-        wake();
-      }
-
-      const wake = Diagram.animator((dt) => {
-        const playing = intro.step(dt);
-        let fading = explain.step(dt);
-        const ease = (value, target) => {
-          const next = Diagram.approach(value, target, dt);
-          fading ||= next !== target;
-          return next;
-        };
-        glow = ease(glow, solve().seen ? 1 : 0);
-        for (const key in legs) legs[key] = ease(legs[key], explain.focus() === key ? 1 : 0);
-        figure.redraw();
-        return playing || fading;
-      });
-      // The enemy turns until it sees the player.
-      const intro = Diagram.intro(document.getElementById("figure"), { wake, play(t) {
-        state.look = (80 - 50 * t) * DEG;
-        update();
-      } });
-
-      Diagram.fitScreen(document.getElementById("figure"), { min: 180, max: 420 });
-      explain.sync();
-      update();
+      start();
     })();
   </script>
 </body>

@@ -7,13 +7,6 @@
   <link rel="stylesheet" href="./shared/diagram.css" />
 </head>
 <body>
-  <main class="viz-shell">
-    <div class="diagram" id="figure"></div>
-    <div class="formula" id="formula"></div>
-    <p class="verdict" id="verdict"></p>
-    <section class="explanation" id="explanation" aria-label="Explanation"></section>
-    <p class="hint">Drag any point. Tap any symbol for its explanation.</p>
-  </main>
   <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
   <script src="./shared/diagram.js"></script>
@@ -66,31 +59,33 @@
         cosLimit: { name: "Cosine of half of beta", parts: ["limit"], formula: cosLimit,
           text: `The enemy sees ${inline(halfBeta)} to each side. The line marks the cosine at that edge.` },
       };
-      const PARTS = ["d", "v", "unit", "alpha", "shadow", "limit"];
-      const term = Diagram.termButton(TERMS);
-      const formula = document.getElementById("formula"), verdict = document.getElementById("verdict");
-      // Two rows on one grid: the symbols, and the same equation in numbers.
-      const VALUES = ["fractionValue", "equalsValue", "cosValue", "comparisonValue", "limitValue"];
-      formula.innerHTML =
-        `<div class="fraction"><div>${term("d", d)}${term("dot", `<mo lspace="0" rspace="0">·</mo>`)}${term("v", v)}</div><div>${term("lengthV", lengthV)}</div></div>` +
-        term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<mo id="comparison">≥</mo>`) + term("cosLimit", cosLimit) +
-        VALUES.map((id) => `<math class="value"><mn id="${id}"></mn></math>`).join("");
-      const out = Object.fromEntries(["comparison", ...VALUES].map((id) => [id, document.getElementById(id)]));
-      out.equalsValue.textContent = "=";
-      out.cosValue.classList.add("c-a");
 
-      const explain = Diagram.explainer({ terms: TERMS, parts: PARTS, formula, wake: () => wake(),
-        explanation: document.getElementById("explanation") });
-      let glow = 0; // 0 = not seen, 1 = seen
-
-      /* Picture */
-      const figure = Diagram.create(document.getElementById("figure"), {
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        // Two rows on one grid: the symbols, and the same equation in numbers.
+        formula: (term, value) =>
+          `<div class="fraction"><div>${term("d", d)}${term("dot", `<mo lspace="0" rspace="0">·</mo>`)}${term("v", v)}</div><div>${term("lengthV", lengthV)}</div></div>` +
+          term("divide", m.op("=")) + term("cosAlpha", cosAlpha) + term("compare", `<mo data-value="comparison">≥</mo>`) + term("cosLimit", cosLimit) +
+          value("fraction") + value("equals") + value("cos", "c-a") + value("comparison") + value("limit"),
+        values() {
+          const k = solve();
+          return { fraction: `${format(k.cos * k.distance)} / ${format(k.distance)}`, equals: "=", cos: format(k.cos),
+            comparison: k.seen ? "≥" : "<", limit: format(k.limit) };
+        },
+        verdict() {
+          const k = solve();
+          return k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points backwards: not seen."
+            : "The shadow stops before the line: not seen.";
+        },
         view: (w, h) => ({ ox: w * 0.48, oy: h / 2, unit: Math.min(w * 0.33, h * 0.43) }),
         draw,
+        fades: { glow: () => solve().seen },
+        // The player walks into view, to show what moves.
+        intro(t) { state.player = polar((48 - 24 * t) * DEG, 1.3); },
       });
 
-      function draw(g) {
-        const k = solve(), show = explain.visibility, px = 1 / g.unit, origin = { x: 0, y: 0 };
+      function draw(g, show, { glow }) {
+        const k = solve(), px = 1 / g.unit, origin = { x: 0, y: 0 };
         const c = Math.cos(state.look), s = Math.sin(state.look);
         // Coordinates along and across the look direction; `out` points away from v.
         const local = (along, across) => ({ x: along * c - across * s, y: along * s + across * c });
@@ -170,72 +165,44 @@
           ({ at: polar(k.angle, (1 + k.distance) / 2), toward: k.angle + s * k.side * Math.PI / 2, gap: 5 })), { opacity: show.v });
       }
 
-      /* Interaction */
+      /* Points */
       const degrees = (a) => Math.round(wrapAngle(a) / DEG);
       const movePlayer = (p) => {
         state.player = figure.keepInside(p, { margin: PLAYER_RADIUS + 6, clearance: ENEMY_RADIUS + PLAYER_RADIUS + 28 });
       };
-      const interact = (change) => (...args) => { intro.stop(); change(...args); update(); };
       const setHalf = (a) => { state.half = clamp(Math.abs(wrapAngle(a)), HALF_MIN, HALF_MAX); };
 
-      figure.handle({
+      handle({
         name: "Direction to the player", color: "v", min: -180, max: 180, position: () => polar(solve().angle),
-        drag: interact((p) => movePlayer(polar(Math.atan2(p.y, p.x), solve().distance))),
-        key: interact((x, y) => { const k = solve(); movePlayer(polar(k.angle + (y - x) * 3 * DEG, k.distance)); }),
+        drag: (p) => movePlayer(polar(Math.atan2(p.y, p.x), solve().distance)),
+        key: (x, y) => { const k = solve(); movePlayer(polar(k.angle + (y - x) * 3 * DEG, k.distance)); },
         describe: () => { const a = degrees(solve().angle); return { value: a, text: `${a} degrees` }; },
       });
-      figure.handle({
+      handle({
         name: "Look direction", color: "d", min: -180, max: 180, position: () => polar(state.look),
-        drag: interact((p) => { state.look = Math.atan2(p.y, p.x); }),
-        key: interact((x, y) => { state.look = wrapAngle(state.look + (y - x) * 3 * DEG); }),
+        drag: (p) => { state.look = Math.atan2(p.y, p.x); },
+        key: (x, y) => { state.look = wrapAngle(state.look + (y - x) * 3 * DEG); },
         describe: () => { const a = degrees(state.look); return { value: a, text: `${a} degrees` }; },
       });
-      for (const edge of [1, -1]) figure.handle({
+      for (const edge of [1, -1]) handle({
         name: edge > 0 ? "View angle, left edge" : "View angle, right edge", color: "ink",
         min: 2 * HALF_MIN / DEG, max: 2 * HALF_MAX / DEG,
         position: () => polar(state.look + edge * state.half),
-        drag: interact((p) => setHalf(Math.atan2(p.y, p.x) - state.look)),
-        key: interact((x, y) => setHalf(clamp(state.half + (x + y) * 2 * DEG, HALF_MIN, HALF_MAX))),
+        drag: (p) => setHalf(Math.atan2(p.y, p.x) - state.look),
+        key: (x, y) => setHalf(clamp(state.half + (x + y) * 2 * DEG, HALF_MIN, HALF_MAX)),
         describe: () => { const a = Math.round(2 * state.half / DEG); return { value: a, text: `${a} degrees` }; },
       });
-      figure.handle({
-        name: "Player position", color: "player", min: -180, max: 180, position: () => state.player,
-        drag: interact(movePlayer),
-        key: interact((x, y) => movePlayer({ x: state.player.x + x * 0.06, y: state.player.y + y * 0.06 })),
+      handle({
+        name: "Player position", color: "player", suggest: true, min: -180, max: 180, position: () => state.player,
+        drag: movePlayer,
+        key: (x, y) => movePlayer({ x: state.player.x + x * 0.06, y: state.player.y + y * 0.06 }),
         describe: () => {
           const k = solve();
           return { value: degrees(k.angle), text: `x ${format(state.player.x)}, y ${format(state.player.y)}, ${k.seen ? "seen" : "not seen"}` };
         },
       });
 
-      function update() {
-        const k = solve();
-        out.fractionValue.textContent = `${format(k.cos * k.distance)} / ${format(k.distance)}`;
-        out.cosValue.textContent = format(k.cos);
-        out.limitValue.textContent = format(k.limit);
-        out.comparison.textContent = out.comparisonValue.textContent = k.seen ? "≥" : "<";
-        const text = k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points backwards: not seen."
-          : "The shadow stops before the line: not seen.";
-        if (verdict.textContent !== text) verdict.textContent = text;
-        figure.redraw();
-        wake();
-      }
-
-      const wake = Diagram.animator((dt) => {
-        const playing = intro.step(dt), fading = explain.step(dt), target = solve().seen ? 1 : 0;
-        glow = Diagram.approach(glow, target, dt);
-        figure.redraw();
-        return playing || fading || glow !== target;
-      });
-      // The player walks into view, to show what moves.
-      const intro = Diagram.intro(document.getElementById("figure"), { wake, play(t) {
-        state.player = polar((48 - 24 * t) * DEG, 1.3);
-        update();
-      } });
-
-      Diagram.fitScreen(document.getElementById("figure"), { min: 180, max: 420 });
-      explain.sync();
-      update();
+      start();
     })();
   </script>
 </body>

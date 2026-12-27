@@ -1,4 +1,5 @@
-/* SVG diagram with MathML labels and draggable, keyboard-operable points.
+/* Interactive lesson scenes: Diagram.scene() builds the page around one SVG diagram with MathML labels
+   and draggable, keyboard-operable points. See ../README.md.
    World space has its origin at the view's (ox, oy) pixel, y up, and `unit` pixels per unit. */
 const Diagram = (() => {
   const TAU = Math.PI * 2;
@@ -93,8 +94,9 @@ const Diagram = (() => {
         el.style.opacity = opacity;
         el.style.transform = `translate(${best.x}px, ${best.y}px) translate(-50%, -50%)`;
       },
-      /** position() -> world point; drag(point); key(dx, dy) for arrow keys; describe() -> {value, text} */
-      handle({ name, color, min, max, position, drag, key, describe }) {
+      /** position() -> world point; drag(point); key(dx, dy) for arrow keys; describe() -> {value, text};
+          `suggest` marks the point the interaction hint demonstrates */
+      handle({ name, color, min, max, position, drag, key, describe, suggest = false }) {
         const el = document.createElement("button");
         el.type = "button";
         el.className = "handle";
@@ -125,6 +127,14 @@ const Diagram = (() => {
           if (!step) return;
           e.preventDefault();
           key(...step);
+        });
+        // The site's interaction hint moves the point along with its hand.
+        el.dataset.hint = "drag";
+        el.toggleAttribute("data-hint-first", suggest);
+        let rest = null;
+        el.addEventListener("visualization-hint", ({ detail: { phase, dx, dy } }) => {
+          if (phase === "start") rest = position();
+          if (phase === "move") drag({ x: rest.x + dx / g.unit, y: rest.y - dy / g.unit });
         });
         handles.push({ el, position, describe });
         host.append(el);
@@ -208,14 +218,11 @@ const Diagram = (() => {
   const approach = (value, target, dt) =>
     reducedMotion || Math.abs(target - value) < 0.01 ? target : value + (target - value) * (1 - Math.exp(-dt / 70));
 
-  /** Markup of a formula symbol that opens its explanation. */
-  const termButton = (terms) => (key, x) =>
-    `<button type="button" class="term" data-term="${key}" aria-pressed="false" aria-label="${terms[key].name}">${math.render(x)}</button>`;
-
   /** Links the term buttons in `formula` to one fixed explanation slot with ‹ › buttons.
       terms: { key: { name, parts, formula, text } }, in reading order; `parts` is what a term highlights.
-      `parts` lists every part of the picture; wake() must lead to step(dt) calls, which fade `visibility`. */
-  function explainer({ terms, parts, formula, explanation, wake }) {
+      wake() must lead to step(dt) calls, which fade `visibility`. */
+  function explainer({ terms, formula, explanation, wake }) {
+    const parts = [...new Set(Object.values(terms).flatMap((term) => term.parts))];
     const keys = Object.keys(terms), buttons = formula.querySelectorAll("[data-term]");
     // All explanations share one grid cell, so its height never changes.
     explanation.innerHTML = `<button type="button" class="step" aria-label="Previous explanation">‹</button>
@@ -241,7 +248,10 @@ const Diagram = (() => {
     const select = (key) => { pinned = !(pinned && key === current); current = key; sync(); };
     for (const el of buttons) {
       const key = el.dataset.term;
-      el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovered = key; sync(); } });
+      // Only a mouse that moves: after a reload it may just rest on a symbol.
+      el.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "mouse" && hovered !== key && (e.movementX || e.movementY)) { hovered = key; sync(); }
+      });
       el.addEventListener("pointerleave", () => { hovered = null; sync(); });
       el.addEventListener("click", () => select(key));
     }
@@ -291,5 +301,67 @@ const Diagram = (() => {
     };
   }
 
-  return { create, fitScreen, animator, approach, termButton, explainer, intro, math, clamp, wrapAngle, polar, smoothstep, format, reducedMotion };
+  /** Builds the page of a scene and runs it. Options:
+      terms        { key: { name, parts, formula, text } }, see explainer()
+      formula      (term, value) -> markup. term(key, symbol) is a symbol that opens its explanation;
+                   value(key, color) is a cell showing values()[key], as does any element with data-value="key"
+      values       () -> { key: text }
+      verdict      () -> text of the line below the formula (optional)
+      view, draw   see create(); draw(g, show, faded) gets the opacity of each part, and the values of `fades`
+      fades        { key: (focus) -> boolean }: values that glide to 1 while true, else to 0; focus = highlighted term
+      intro        (t) -> changes the state, for t from 0 to 1: a demonstration that plays once
+      Returns { figure, handle, start }: add the points with handle(), then call start(). */
+  function scene({ terms, formula, values, verdict, view, draw, fades, intro: play }) {
+    const shell = document.createElement("main");
+    shell.className = "viz-shell";
+    shell.innerHTML = `<div class="diagram"></div>
+      <div class="formula"></div>
+      ${verdict ? `<p class="verdict"></p>` : ""}
+      <section class="explanation" aria-label="Explanation"></section>
+      <p class="hint">Drag any point. Tap any symbol for its explanation.</p>`;
+    document.body.prepend(shell);
+    const find = (selector) => shell.querySelector(selector);
+    const host = find(".diagram"), formulaEl = find(".formula"), verdictEl = find(".verdict");
+
+    formulaEl.innerHTML = formula(
+      (key, symbol) => `<button type="button" class="term" data-term="${key}" data-hint="tap" aria-pressed="false" aria-label="${terms[key].name}">${math.render(symbol)}</button>`,
+      (key, color = "") => `<math class="value"><mtext class="${color}" data-value="${key}"></mtext></math>`);
+    const outputs = formulaEl.querySelectorAll("[data-value]");
+
+    const faded = Object.fromEntries(Object.keys(fades).map((key) => [key, 0]));
+    const figure = create(host, { view, draw: (g) => draw(g, explain.visibility, faded) });
+    const wake = animator((dt) => {
+      let moving = opening.step(dt);
+      moving = explain.step(dt) || moving;
+      for (const key in fades) {
+        const target = fades[key](explain.focus()) ? 1 : 0;
+        faded[key] = approach(faded[key], target, dt);
+        moving ||= faded[key] !== target;
+      }
+      figure.redraw();
+      return moving;
+    });
+    const explain = explainer({ terms, formula: formulaEl, explanation: find(".explanation"), wake });
+    const opening = intro(host, { wake, play(t) { play(t); update(); } });
+    fitScreen(host, { min: 180, max: 420 });
+
+    const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    function update() {
+      const texts = values();
+      for (const el of outputs) write(el, texts[el.dataset.value]);
+      if (verdict) write(verdictEl, verdict());
+      figure.redraw();
+      wake();
+    }
+    const interact = (change) => (...args) => { opening.stop(); change(...args); update(); };
+
+    return {
+      figure,
+      /** Adds a draggable point, see handle() in create(). drag and key only change the state. */
+      handle: (options) => figure.handle({ ...options, drag: interact(options.drag), key: interact(options.key) }),
+      start() { explain.sync(); update(); },
+    };
+  }
+
+  return { scene, math, clamp, wrapAngle, polar, format };
 })();

@@ -1,5 +1,5 @@
 /* Lesson pages: gives each scene the free screen height, and holds the ones that use it while scrolling.
-   A scene opts in with <html data-fit-screen>; see Diagram.fitScreen. */
+   A scene opts in with <html data-fit-screen>; see fitScreen in diagram.js. */
 (() => {
   const GAP = 4;             // px between the scene and the header or screen edge
   const HOLD = 0.35;         // extra scrolling while pinned, as a share of the free height

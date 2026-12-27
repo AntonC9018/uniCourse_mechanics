@@ -41,6 +41,10 @@
     "pages_url": "https://collisions.curmanschii.top"
   },
   "navigation": {
+    "subject_order": [
+      "grid",
+      "balls"
+    ],
     "group_labels": {
       "grid": {
         "en": "Grid 2D Physics"
@@ -65,7 +69,8 @@
       "visualizations/shared/lesson-embed.js"
     ],
     "styles": [
-      "visualizations/shared/lesson-embed.css"
+      "visualizations/shared/lesson-embed.css",
+      "site/sidebar.css"
     ]
   },
   "smoke": {
