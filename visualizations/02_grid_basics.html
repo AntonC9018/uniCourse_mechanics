@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2D Grid &amp; Screen Space Scaling</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage compact">
+      <canvas id="canvas" aria-label="Interactive 2D grid and screen space mapping"></canvas>
+      <div class="viz-hint">Hover or click any cell to inspect its grid and screen coordinates</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Columns w</span>
+          <input type="range" id="rngW" min="3" max="10" step="1" value="6" />
+          <span class="viz-val" id="valW">6</span>
+        </div>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Rows h</span>
+          <input type="range" id="rngH" min="2" max="6" step="1" value="4" />
+          <span class="viz-val" id="valH">4</span>
+        </div>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Cell size s</span>
+          <input type="range" id="rngS" min="32" max="96" step="8" value="64" />
+          <span class="viz-val" id="valS">64 px</span>
+        </div>
+        <label class="viz-check">
+          <input type="checkbox" id="chkLabels" checked />
+          Show indices
+        </label>
+      </div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Selected Grid Cell p_G</span>
+          <span class="viz-stat-v" id="outGrid">(2, 1)</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">Screen Top-Left p_S = p_G · s</span>
+          <span class="viz-stat-v" id="outScreen">(128, 64) px</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">Total Grid Size</span>
+          <span class="viz-stat-v" id="outTotal">6 × 4 = 24 cells</span>
+        </div>
+        <div class="viz-stat">
+          <span class="viz-stat-k">Screen Footprint</span>
+          <span class="viz-stat-v" id="outPx">384 × 256 px</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const rngW = document.getElementById("rngW");
+      const valW = document.getElementById("valW");
+      const rngH = document.getElementById("rngH");
+      const valH = document.getElementById("valH");
+      const rngS = document.getElementById("rngS");
+      const valS = document.getElementById("valS");
+      const chkLabels = document.getElementById("chkLabels");
+      const outGrid = document.getElementById("outGrid");
+      const outScreen = document.getElementById("outScreen");
+      const outTotal = document.getElementById("outTotal");
+      const outPx = document.getElementById("outPx");
+
+      let cols = 6;
+      let rows = 4;
+      let cellPx = 64;
+      let selected = { x: 2, y: 1 };
+      let hovered = null;
+
+      function getLayout(w, h) {
+        const padX = 48;
+        const padTop = 44;
+        const padBot = 28;
+        const cell = Math.min((w - padX * 2) / cols, (h - padTop - padBot) / rows, 68);
+        const gw = cell * cols;
+        const gh = cell * rows;
+        const ox = (w - gw) / 2;
+        const oy = padTop + (h - padTop - padBot - gh) / 2;
+        return { ox, oy, cell, gw, gh };
+      }
+
+      function syncUI() {
+        selected.x = Math.min(cols - 1, selected.x);
+        selected.y = Math.min(rows - 1, selected.y);
+        const active = hovered || selected;
+        valW.textContent = String(cols);
+        valH.textContent = String(rows);
+        valS.textContent = `${cellPx} px`;
+        outGrid.textContent = `(${active.x}, ${active.y})`;
+        outScreen.textContent = `(${active.x * cellPx}, ${active.y * cellPx}) px`;
+        outTotal.textContent = `${cols} × ${rows} = ${cols * rows} cells`;
+        outPx.textContent = `${cols * cellPx} × ${rows * cellPx} px`;
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const L = getLayout(w, h);
+        const active = hovered || selected;
+
+        // Axis arrows from top-left (0,0)
+        V.drawArrow(ctx, L.ox, L.oy - 16, L.ox + Math.min(L.gw, 140), L.oy - 16, {
+          color: P.red,
+          width: 2.2,
+          headLen: 8,
+        });
+        ctx.fillStyle = P.red;
+        ctx.font = "650 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("+x (right)", L.ox + Math.min(L.gw, 140) + 6, L.oy - 16);
+
+        V.drawArrow(ctx, L.ox - 16, L.oy, L.ox - 16, L.oy + Math.min(L.gh, 110), {
+          color: P.green,
+          width: 2.2,
+          headLen: 8,
+        });
+        ctx.fillStyle = P.green;
+        ctx.textAlign = "right";
+        ctx.fillText("+y", L.ox - 22, L.oy + Math.min(L.gh, 110) / 2);
+
+        // Cells
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const cx = L.ox + x * L.cell;
+            const cy = L.oy + y * L.cell;
+            const isSel = x === selected.x && y === selected.y;
+            const isHov = hovered && x === hovered.x && y === hovered.y;
+
+            ctx.fillStyle = isHov
+              ? P.blue
+              : isSel
+              ? P.amber
+              : (x + y) % 2 === 0
+              ? P.surface
+              : P.surface2;
+            ctx.globalAlpha = isHov ? 0.34 : isSel ? 0.25 : 0.85;
+            ctx.fillRect(cx, cy, L.cell, L.cell);
+            ctx.globalAlpha = 1;
+
+            ctx.strokeStyle = isHov ? P.blue : isSel ? P.amber : P.gridMajor;
+            ctx.lineWidth = isHov || isSel ? 2.2 : 1.2;
+            ctx.strokeRect(cx + 0.5, cy + 0.5, L.cell - 1, L.cell - 1);
+
+            if (chkLabels.checked && L.cell >= 34) {
+              ctx.fillStyle = isHov || isSel ? P.text : P.textMuted;
+              ctx.font = `${isHov || isSel ? "700" : "500"} ${L.cell < 44 ? 10 : 11.5}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText(`${x},${y}`, cx + L.cell / 2, cy + L.cell / 2);
+            }
+          }
+        }
+
+        // Top-left corner dot on active cell
+        const ax = L.ox + active.x * L.cell;
+        const ay = L.oy + active.y * L.cell;
+        ctx.fillStyle = P.cyan;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = P.handleRing;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Dimension brace on cell (0,0) showing "1 cell = s px"
+        ctx.fillStyle = P.textMuted;
+        ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(`1 cell = ${cellPx} px`, L.ox + L.gw / 2, L.oy + L.gh + 8);
+      });
+
+      function cellAt(pos) {
+        const L = getLayout(stage.width, stage.height);
+        const gx = Math.floor((pos.x - L.ox) / L.cell);
+        const gy = Math.floor((pos.y - L.oy) / L.cell);
+        if (gx >= 0 && gx < cols && gy >= 0 && gy < rows) {
+          return { x: gx, y: gy };
+        }
+        return null;
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const c = cellAt(pos);
+          if (c) {
+            selected = c;
+            syncUI();
+            stage.redraw();
+          }
+          return false;
+        },
+        onHover(pos) {
+          const c = cellAt(pos);
+          const changed =
+            (c === null) !== (hovered === null) ||
+            (c && hovered && (c.x !== hovered.x || c.y !== hovered.y));
+          if (changed) {
+            hovered = c;
+            canvas.style.cursor = c ? "pointer" : "default";
+            syncUI();
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hovered = null;
+          canvas.style.cursor = "default";
+          syncUI();
+          stage.redraw();
+        },
+      });
+
+      rngW.addEventListener("input", () => {
+        cols = parseInt(rngW.value, 10);
+        syncUI();
+        stage.redraw();
+      });
+      rngH.addEventListener("input", () => {
+        rows = parseInt(rngH.value, 10);
+        syncUI();
+        stage.redraw();
+      });
+      rngS.addEventListener("input", () => {
+        cellPx = parseInt(rngS.value, 10);
+        syncUI();
+        stage.redraw();
+      });
+      chkLabels.addEventListener("change", () => stage.redraw());
+
+      syncUI();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Direction × Speed = Velocity</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage">
+      <canvas id="canvas" aria-label="Unit direction vector scaled by speed"></canvas>
+      <div class="viz-hint">Drag direction on the unit circle or adjust Speed s</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Speed s</span>
+          <input type="range" id="rngSpeed" min="0" max="5" step="0.1" value="5.0" />
+          <span class="viz-val" id="valSpeed">5.0</span>
+        </div>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Angle θ</span>
+          <input type="range" id="rngAngle" min="-180" max="180" step="1" value="53" />
+          <span class="viz-val" id="valAngle">53°</span>
+        </div>
+        <div class="viz-group">
+          <button type="button" class="viz-btn primary" id="btnScale">Animate Scaling</button>
+          <button type="button" class="viz-btn" data-preset="2,0">(2, 0)</button>
+          <button type="button" class="viz-btn" data-preset="0,3">(0, 3)</button>
+          <button type="button" class="viz-btn" data-preset="3,4">(3, 4)</button>
+        </div>
+      </div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Direction d̂ (|d̂| = 1)</span>
+          <span class="viz-stat-v" id="outDir">(0.60, 0.80)</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">Speed Scalar s</span>
+          <span class="viz-stat-v" id="outSpeed">5.00</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">Velocity v = s · d̂</span>
+          <span class="viz-stat-v" id="outVel">(3.00, 4.00)</span>
+        </div>
+        <div class="viz-stat">
+          <span class="viz-stat-k">Check |v|</span>
+          <span class="viz-stat-v" id="outLen">5.00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const rngSpeed = document.getElementById("rngSpeed");
+      const valSpeed = document.getElementById("valSpeed");
+      const rngAngle = document.getElementById("rngAngle");
+      const valAngle = document.getElementById("valAngle");
+      const btnScale = document.getElementById("btnScale");
+      const outDir = document.getElementById("outDir");
+      const outSpeed = document.getElementById("outSpeed");
+      const outVel = document.getElementById("outVel");
+      const outLen = document.getElementById("outLen");
+
+      let angleRad = Math.atan2(4, 3);
+      let speed = 5.0;
+      let animScale = 1.0; // multiplier for scaling animation
+      let animating = false;
+      let animStart = 0;
+      let rafId = null;
+      let dragMode = null; // "dir" | "vel"
+      let hoverMode = null;
+
+      function stopAnim() {
+        animating = false;
+        animScale = 1;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function startAnim() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        animating = true;
+        animStart = 0;
+        rafId = requestAnimationFrame(runAnim);
+      }
+
+      function getView(w, h) {
+        const scale = Math.min(w / 12, h / 9.5);
+        return { ox: w * 0.44, oy: h * 0.62, scale };
+      }
+
+      function worldToScreen(wx, wy, view) {
+        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      }
+
+      function screenToWorld(sx, sy, view) {
+        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
+      }
+
+      function syncUI() {
+        const dx = Math.cos(angleRad);
+        const dy = Math.sin(angleRad);
+        const curS = speed * animScale;
+        const vx = dx * curS;
+        const vy = dy * curS;
+        const deg = Math.round((angleRad * 180) / Math.PI);
+
+        rngSpeed.value = speed.toFixed(1);
+        valSpeed.textContent = speed.toFixed(1);
+        rngAngle.value = String(deg);
+        valAngle.textContent = `${deg}°`;
+
+        outDir.textContent = `(${V.fmt(dx)}, ${V.fmt(dy)})`;
+        outSpeed.textContent = V.fmt(curS);
+        outVel.textContent = `(${V.fmt(vx)}, ${V.fmt(vy)})`;
+        outLen.textContent = V.fmt(Math.hypot(vx, vy));
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const view = getView(w, h);
+        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P);
+
+        const o = worldToScreen(0, 0, view);
+        const dx = Math.cos(angleRad);
+        const dy = Math.sin(angleRad);
+        const curS = speed * animScale;
+        const dirPt = worldToScreen(dx, dy, view);
+        const targetPt = worldToScreen(dx * speed, dy * speed, view);
+        const velPt = worldToScreen(dx * curS, dy * curS, view);
+
+        // Unit circle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, view.scale, 0, Math.PI * 2);
+        ctx.strokeStyle = P.blue;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.restore();
+
+        // Speed circle (radius = curS)
+        if (curS > 0.05) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, view.scale * curS, 0, Math.PI * 2);
+          ctx.strokeStyle = P.green;
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Tick marks along the scaled direction for each integer unit
+        ctx.save();
+        const perpX = -dy;
+        const perpY = dx;
+        ctx.strokeStyle = P.amber;
+        ctx.lineWidth = 2;
+        for (let k = 1; k <= Math.floor(curS); k++) {
+          const p = worldToScreen(dx * k, dy * k, view);
+          ctx.beginPath();
+          ctx.moveTo(p.x - perpX * 6, p.y + perpY * 6);
+          ctx.lineTo(p.x + perpX * 6, p.y - perpY * 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Ghost full velocity during animation
+        if (animating && speed > 0.05) {
+          V.drawArrow(ctx, o.x, o.y, targetPt.x, targetPt.y, {
+            color: P.red,
+            width: 3,
+            alpha: 0.3,
+          });
+        }
+
+        // Scaled velocity vector v = s * d̂
+        if (curS > 0.05) {
+          V.drawArrow(ctx, o.x, o.y, velPt.x, velPt.y, {
+            color: P.green,
+            width: 4,
+            label: `v = ${V.fmt(curS, 1)}·d̂`,
+            labelSide: -1,
+            labelOffset: 24,
+            labelT: 0.68,
+          });
+        }
+
+        // Unit direction vector d̂ (drawn on top so it's always clear)
+        V.drawArrow(ctx, o.x, o.y, dirPt.x, dirPt.y, {
+          color: P.blue,
+          width: 3.5,
+          label: "d̂ (|d̂|=1)",
+          labelSide: 1,
+          labelOffset: 22,
+          labelT: 0.55,
+        });
+
+        // Origin & handles
+        ctx.fillStyle = P.text;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        V.drawHandle(ctx, dirPt.x, dirPt.y, {
+          color: P.blue,
+          radius: 7,
+          hover: hoverMode === "dir",
+          active: dragMode === "dir",
+        });
+
+        if (Math.abs(curS - 1) > 0.25) {
+          V.drawHandle(ctx, velPt.x, velPt.y, {
+            color: P.green,
+            radius: 7.5,
+            hover: hoverMode === "vel",
+            active: dragMode === "vel",
+          });
+        }
+      });
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const view = getView(stage.width, stage.height);
+          const dx = Math.cos(angleRad);
+          const dy = Math.sin(angleRad);
+          const dirPt = worldToScreen(dx, dy, view);
+          const velPt = worldToScreen(dx * speed, dy * speed, view);
+          stopAnim();
+
+          if (Math.hypot(pos.x - dirPt.x, pos.y - dirPt.y) <= 22) {
+            dragMode = "dir";
+          } else if (Math.hypot(pos.x - velPt.x, pos.y - velPt.y) <= 24) {
+            dragMode = "vel";
+          } else {
+            dragMode = "vel";
+            const wp = screenToWorld(pos.x, pos.y, view);
+            angleRad = Math.atan2(wp.y, wp.x);
+            speed = Math.max(0, Math.min(5, Math.round(Math.hypot(wp.x, wp.y) * 10) / 10));
+          }
+          canvas.style.cursor = "grabbing";
+          syncUI();
+          stage.redraw();
+          return true;
+        },
+        onDrag(pos) {
+          const view = getView(stage.width, stage.height);
+          const wp = screenToWorld(pos.x, pos.y, view);
+          if (Math.hypot(wp.x, wp.y) > 0.05) {
+            angleRad = Math.atan2(wp.y, wp.x);
+          }
+          if (dragMode === "vel") {
+            speed = Math.max(0, Math.min(5, Math.round(Math.hypot(wp.x, wp.y) * 10) / 10));
+          }
+          syncUI();
+          stage.redraw();
+        },
+        onUp() {
+          dragMode = null;
+          canvas.style.cursor = hoverMode ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          const view = getView(stage.width, stage.height);
+          const dx = Math.cos(angleRad);
+          const dy = Math.sin(angleRad);
+          const dirPt = worldToScreen(dx, dy, view);
+          const velPt = worldToScreen(dx * speed, dy * speed, view);
+          let next = null;
+          if (Math.hypot(pos.x - dirPt.x, pos.y - dirPt.y) <= 20) next = "dir";
+          else if (Math.hypot(pos.x - velPt.x, pos.y - velPt.y) <= 20) next = "vel";
+          if (next !== hoverMode) {
+            hoverMode = next;
+            canvas.style.cursor = next ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hoverMode = null;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      function runAnim(ts) {
+        rafId = null;
+        if (!animating) return;
+        if (!animStart) animStart = ts;
+        const p = Math.min(1, (ts - animStart) / 1300);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const startRatio = speed > 0.05 ? 1 / speed : 0;
+        animScale = startRatio + (1 - startRatio) * eased;
+        syncUI();
+        stage.redraw();
+        if (p < 1) {
+          rafId = requestAnimationFrame(runAnim);
+        } else {
+          stopAnim();
+          syncUI();
+          stage.redraw();
+        }
+      }
+
+      btnScale.addEventListener("click", startAnim);
+
+      rngSpeed.addEventListener("input", () => {
+        stopAnim();
+        speed = parseFloat(rngSpeed.value);
+        syncUI();
+        stage.redraw();
+      });
+
+      rngAngle.addEventListener("input", () => {
+        stopAnim();
+        angleRad = (parseFloat(rngAngle.value) * Math.PI) / 180;
+        syncUI();
+        stage.redraw();
+      });
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const [px, py] = btn.dataset.preset.split(",").map(Number);
+          angleRad = Math.atan2(py, px);
+          speed = Math.hypot(px, py);
+          syncUI();
+          startAnim();
+        });
+      });
+
+      syncUI();
+    })();
+  </script>
+</body>
+</html>

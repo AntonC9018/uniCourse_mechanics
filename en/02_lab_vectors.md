@@ -1,3 +1,9 @@
+---
+slug: en/lab-vectors
+---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/lab-vectors/)
+<!-- course-site-backlink:end -->
 # Lab 1
 
 ## Concepts to know
@@ -110,7 +116,11 @@ In 2 dimensions, velocity can be represented using an `x` component and a `y` co
 For example, a velocity with components `x = 1` and `y = 3`, per second,
 means that the object will travel **by 1 unit of distance in `x`, and by 3 units of distance in `y` every second**.
 
-![velocity_decomposition](../animations/01_vector_decomposition.gif)
+<!-- <visualization src="01_vector_decomposition.html" title="Vector Decomposition"> -->
+
+[▶ Vector Decomposition (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#suppose-an-object-is-moving-through-space-with-some-velocity)
+
+<!-- </visualization> -->
 </details>
 
 <details>
@@ -130,7 +140,11 @@ The velocity can be treated as a **direction** vector and a **speed** scalar.
 The point of direction being normalized (having length of 1) 
 is **so that** it gives the velocity vector when multiplied by speed.
 
-![normalized_times_length](../animations/01_normalized_times_length.gif)
+<!-- <visualization src="01_normalized_times_length.html" title="Direction × Speed = Velocity"> -->
+
+[▶ Direction × Speed = Velocity (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#suppose-an-object-is-moving-through-space-with-some-velocity)
+
+<!-- </visualization> -->
 </details>
 
 ---
@@ -142,7 +156,11 @@ is **so that** it gives the velocity vector when multiplied by speed.
 The speed is just the **length** of the velocity vector.
 It can be computed using pythagorean theorem, $` \lvert \vec{v} \rvert = \sqrt{x^2 + y^2} `$.
 
-![vector_length](../animations/01_pythagorean_len.gif)
+<!-- <visualization src="01_pythagorean_len.html" title="Vector Length (Pythagorean Theorem)"> -->
+
+[▶ Vector Length (Pythagorean Theorem) (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#how-to-get-the-speed-and-the-direction-from-a-velocity-vector)
+
+<!-- </visualization> -->
 </details>
 
 ---
@@ -277,12 +295,20 @@ given the position of the enemy,
 the direction it's looking,
 and the player's position?
 
-![](../animations/01_lab_enemy_sight.gif)
+<!-- <visualization src="01_enemy_sight.html" title="Enemy Field of View"> -->
+
+[▶ Enemy Field of View (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#enemy-detection)
+
+<!-- </visualization> -->
 
 <details>
 <summary>Answer</summary>
 
-<img src=../animations/01_lab_dot_product_explanation.gif />
+<!-- <visualization src="01_dot_product_detection.html" title="Dot Product Enemy Detection"> -->
+
+[▶ Dot Product Enemy Detection (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#enemy-detection)
+
+<!-- </visualization> -->
 
 Use dot product for this.
 
@@ -389,6 +415,12 @@ Now, $` p `$ kind of represents **the portion of the way** from $` S `$ to $` E 
 Then, define $` f(t) `$ through $` g `$:
 
 $` f(t) = g(\frac{t}{t_0}) `$
+
+<!-- <visualization src="01_linear_interpolation.html" title="Linear Interpolation (Lerp)"> -->
+
+[▶ Linear Interpolation (Lerp) (interactive visualization on the course site)](https://collisions.curmanschii.top/en/lab-vectors/#line-segment-as-an-interpolation-between-two-points)
+
+<!-- </visualization> -->
 
 <details>
 <summary>Interpretation - combination of 2 points</summary>

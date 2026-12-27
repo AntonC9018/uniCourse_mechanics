@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "default_language": "en",
+  "languages": [
+    {
+      "code": "en",
+      "root": "en",
+      "label": "English"
+    }
+  ],
+  "exclude": [],
+  "route_sections": [
+    {
+      "source": "02_grid",
+      "destination": "grid"
+    },
+    {
+      "source": "03_balls",
+      "destination": "balls"
+    }
+  ],
+  "site_title": {
+    "en": "Game Mechanics and Collision Detection"
+  },
+  "root_lesson": "en/01_intro.md",
+  "peer_repositories": [],
+  "ci": {
+    "maintenance_paths": [
+      "en",
+      "README.md"
+    ],
+    "run_compatibility_tests": false
+  },
+  "deployment": {
+    "branch": "master",
+    "required_status_checks": [
+      "validate"
+    ],
+    "require_pull_requests": false,
+    "enforce_admins": false,
+    "pages_url": "https://collisions.curmanschii.top"
+  },
+  "navigation": {
+    "group_labels": {
+      "grid": {
+        "en": "Grid 2D Physics"
+      },
+      "balls": {
+        "en": "Balls & Collisions"
+      }
+    }
+  },
+  "maintenance": {
+    "heading_numbering": "section"
+  },
+  "visualizations": {
+    "scenes": "visualizations",
+    "scenes_route": "visualizations",
+    "roots": [
+      "en"
+    ]
+  },
+  "smoke": {
+    "retries": 30,
+    "retry_delay_seconds": 10,
+    "timeout_seconds": 30,
+    "checks": [
+      {
+        "label": "root redirect",
+        "paths": [
+          "/"
+        ],
+        "contains": "{root_route}"
+      },
+      {
+        "label": "intro lesson",
+        "paths": [
+          "{root_route}"
+        ],
+        "contains": "Game Mechanics"
+      },
+      {
+        "label": "vectors lab",
+        "paths": [
+          "/en/lab-vectors/"
+        ],
+        "contains": "course-visualization-scene"
+      },
+      {
+        "label": "grid theory",
+        "paths": [
+          "/en/grid/theory/"
+        ],
+        "contains": "course-visualization-scene"
+      },
+      {
+        "label": "balls lab",
+        "paths": [
+          "/en/balls/lab/"
+        ],
+        "contains": "course-visualization-scene"
+      },
+      {
+        "label": "standalone visualization scene",
+        "paths": [
+          "/visualizations/01_vector_decomposition.html"
+        ],
+        "contains": "<canvas"
+      },
+      {
+        "label": "search markup",
+        "paths": [
+          "{root_route}"
+        ],
+        "contains": "pagefind"
+      },
+      {
+        "label": "search index",
+        "paths": [
+          "/pagefind/pagefind.js",
+          "/_pagefind/pagefind.js"
+        ]
+      },
+      {
+        "label": "copied image",
+        "paths": [
+          "/assets/{repository}/en/02_grid/images/cell_example.png"
+        ]
+      }
+    ]
+  }
+}

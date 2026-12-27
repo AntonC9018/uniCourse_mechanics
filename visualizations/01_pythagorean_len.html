@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vector Length (Pythagorean Theorem)</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage">
+      <canvas id="canvas" aria-label="Pythagorean vector length interactive canvas"></canvas>
+      <div class="viz-hint">Drag the tip of vector v to change x and y</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-group">
+          <span class="viz-label">Presets:</span>
+          <button type="button" class="viz-btn" data-preset="3,4">(3, 4) → 5</button>
+          <button type="button" class="viz-btn" data-preset="4,3">(4, 3) → 5</button>
+          <button type="button" class="viz-btn" data-preset="5,2">(5, 2)</button>
+          <button type="button" class="viz-btn" data-preset="-3,2">(-3, 2)</button>
+        </div>
+        <label class="viz-check">
+          <input type="checkbox" id="chkSquares" checked />
+          Show area squares (x² + y² = |v|²)
+        </label>
+        <label class="viz-check">
+          <input type="checkbox" id="chkSnap" checked />
+          Snap to 0.5
+        </label>
+      </div>
+      <div class="viz-formula" id="outFormula">|v| = √(3.00² + 4.00²) = √(9.00 + 16.00) = √25.00 = 5.00</div>
+      <div class="viz-readouts">
+        <div class="viz-stat danger">
+          <span class="viz-stat-k">Leg x (x²)</span>
+          <span class="viz-stat-v" id="outX">3.00 (9.00)</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">Leg y (y²)</span>
+          <span class="viz-stat-v" id="outY">4.00 (16.00)</span>
+        </div>
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Length |v|</span>
+          <span class="viz-stat-v" id="outLen">5.00</span>
+        </div>
+        <div class="viz-stat purple">
+          <span class="viz-stat-k">Unit v / |v|</span>
+          <span class="viz-stat-v" id="outUnit">(0.60, 0.80)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const chkSquares = document.getElementById("chkSquares");
+      const chkSnap = document.getElementById("chkSnap");
+      const outFormula = document.getElementById("outFormula");
+      const outX = document.getElementById("outX");
+      const outY = document.getElementById("outY");
+      const outLen = document.getElementById("outLen");
+      const outUnit = document.getElementById("outUnit");
+
+      let vx = 3;
+      let vy = 4;
+      let dragging = false;
+      let hovering = false;
+
+      function getView(w, h) {
+        const scale = Math.min(w / 16, h / 11.5);
+        return { ox: w * 0.42, oy: h * 0.64, scale };
+      }
+
+      function worldToScreen(wx, wy, view) {
+        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      }
+
+      function screenToWorld(sx, sy, view) {
+        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
+      }
+
+      function drawSquareOnSegment(ctx, ax, ay, bx, by, sign, fillColor, strokeColor, label) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const nx = -dy * sign;
+        const ny = dx * sign;
+        const cx = bx + nx;
+        const cy = by + ny;
+        const dxp = ax + nx;
+        const dyp = ay + ny;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(dxp, dyp);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.globalAlpha = 0.16;
+        ctx.fill();
+        ctx.globalAlpha = 0.65;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+
+        const len = Math.hypot(dx, dy);
+        if (len > 34) {
+          const mx = (ax + bx + cx + dxp) / 4;
+          const my = (ay + by + cy + dyp) / 4;
+          V.drawBadge(ctx, label, mx, my, { color: strokeColor });
+        }
+      }
+
+      function syncUI() {
+        const x2 = vx * vx;
+        const y2 = vy * vy;
+        const sum = x2 + y2;
+        const len = Math.sqrt(sum);
+        outX.textContent = `${V.fmt(vx)} (${V.fmt(x2)})`;
+        outY.textContent = `${V.fmt(vy)} (${V.fmt(y2)})`;
+        outLen.textContent = V.fmt(len);
+        outUnit.textContent = len > 1e-6 ? `(${V.fmt(vx / len)}, ${V.fmt(vy / len)})` : "(0.00, 0.00)";
+        outFormula.textContent =
+          `|v| = √((${V.fmt(vx)})² + (${V.fmt(vy)})²) = √(${V.fmt(x2)} + ${V.fmt(y2)}) = √${V.fmt(sum)} = ${V.fmt(len)}`;
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const view = getView(w, h);
+        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P, { minor: false });
+
+        const o = worldToScreen(0, 0, view);
+        const corner = worldToScreen(vx, 0, view);
+        const tip = worldToScreen(vx, vy, view);
+
+        // Filled right triangle
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y);
+        ctx.lineTo(corner.x, corner.y);
+        ctx.lineTo(tip.x, tip.y);
+        ctx.closePath();
+        ctx.fillStyle = P.blue;
+        ctx.globalAlpha = 0.1;
+        ctx.fill();
+        ctx.restore();
+
+        // Optional Pythagorean area squares pushed outward from triangle
+        if (chkSquares.checked && Math.abs(vx) > 0.2 && Math.abs(vy) > 0.2) {
+          // Cross product sign of triangle (o -> corner -> tip) in screen coords
+          const cross = (corner.x - o.x) * (tip.y - corner.y) - (corner.y - o.y) * (tip.x - corner.x);
+          const outSign = cross >= 0 ? -1 : 1;
+          drawSquareOnSegment(ctx, o.x, o.y, corner.x, corner.y, outSign, P.red, P.red, `x²=${V.fmt(vx * vx, 1)}`);
+          drawSquareOnSegment(ctx, corner.x, corner.y, tip.x, tip.y, outSign, P.green, P.green, `y²=${V.fmt(vy * vy, 1)}`);
+          drawSquareOnSegment(ctx, tip.x, tip.y, o.x, o.y, outSign, P.blue, P.blue, `|v|²=${V.fmt(vx * vx + vy * vy, 1)}`);
+        }
+
+        // Right-angle marker
+        if (Math.abs(vx) > 0.25 && Math.abs(vy) > 0.25) {
+          V.drawRightAngle(
+            ctx,
+            corner.x,
+            corner.y,
+            vx > 0 ? -1 : 1,
+            0,
+            0,
+            vy > 0 ? -1 : 1,
+            10,
+            P.textMuted
+          );
+        }
+
+        // Legs
+        ctx.save();
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = P.red;
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y);
+        ctx.lineTo(corner.x, corner.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = P.green;
+        ctx.beginPath();
+        ctx.moveTo(corner.x, corner.y);
+        ctx.lineTo(tip.x, tip.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Leg labels
+        if (Math.abs(vx) > 0.35) {
+          V.drawBadge(ctx, `|x|=${V.fmt(Math.abs(vx), 1)}`, (o.x + corner.x) / 2, o.y + (vy >= 0 ? 15 : -15), {
+            color: P.red,
+          });
+        }
+        if (Math.abs(vy) > 0.35) {
+          V.drawBadge(ctx, `|y|=${V.fmt(Math.abs(vy), 1)}`, corner.x + (vx >= 0 ? 28 : -28), (corner.y + tip.y) / 2, {
+            color: P.green,
+          });
+        }
+
+        // Hypotenuse vector v
+        const len = Math.hypot(vx, vy);
+        V.drawArrow(ctx, o.x, o.y, tip.x, tip.y, {
+          color: P.blue,
+          width: 3.6,
+          label: `|v| = ${V.fmt(len)}`,
+          labelSide: vx * vy >= 0 ? -1 : 1,
+          labelOffset: 22,
+        });
+
+        ctx.fillStyle = P.text;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        V.drawHandle(ctx, tip.x, tip.y, {
+          color: P.blue,
+          hover: hovering,
+          active: dragging,
+        });
+      });
+
+      function setTip(nx, ny) {
+        const snap = chkSnap.checked ? 0.5 : 0.1;
+        vx = Math.max(-5.5, Math.min(6.5, Math.round(nx / snap) * snap));
+        vy = Math.max(-3.5, Math.min(5.5, Math.round(ny / snap) * snap));
+        if (Math.hypot(vx, vy) < 0.5) vx = 1;
+        syncUI();
+        stage.redraw();
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const view = getView(stage.width, stage.height);
+          const wp = screenToWorld(pos.x, pos.y, view);
+          dragging = true;
+          canvas.style.cursor = "grabbing";
+          setTip(wp.x, wp.y);
+          return true;
+        },
+        onDrag(pos) {
+          const view = getView(stage.width, stage.height);
+          const wp = screenToWorld(pos.x, pos.y, view);
+          setTip(wp.x, wp.y);
+        },
+        onUp() {
+          dragging = false;
+          canvas.style.cursor = hovering ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          const view = getView(stage.width, stage.height);
+          const tip = worldToScreen(vx, vy, view);
+          const near = Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 20;
+          if (near !== hovering) {
+            hovering = near;
+            canvas.style.cursor = near ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hovering = false;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      chkSquares.addEventListener("change", () => stage.redraw());
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const [px, py] = btn.dataset.preset.split(",").map(Number);
+          vx = px;
+          vy = py;
+          syncUI();
+          stage.redraw();
+        });
+      });
+
+      syncUI();
+    })();
+  </script>
+</body>
+</html>

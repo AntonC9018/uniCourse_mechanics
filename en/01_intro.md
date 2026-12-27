@@ -1,7 +1,11 @@
 ---
 marp: true
 headingDivider: 2
+slug: en/intro
 ---
+<!-- course-site-backlink:start -->
+[This lesson on the website](https://collisions.curmanschii.top/en/intro/)
+<!-- course-site-backlink:end -->
 
 # Introduction to Game Mechanics and Collision Detection
 

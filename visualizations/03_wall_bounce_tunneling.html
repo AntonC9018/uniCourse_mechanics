@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wall Collisions, Stuck-in-Wall Bug &amp; Tunneling</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage">
+      <canvas id="canvas" aria-label="Wall bounce, stuck-in-wall bug, and tunneling physics demo"></canvas>
+      <div class="viz-hint">Choose a scenario • Drag the velocity arrow or press Play / Step</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-group">
+          <button type="button" class="viz-btn active" id="modeBounce">Wall Bounce</button>
+          <button type="button" class="viz-btn" id="modeStuck">Stuck-in-Wall Bug</button>
+          <button type="button" class="viz-btn" id="modeTunnel">Tunneling</button>
+        </div>
+        <div class="viz-group">
+          <button type="button" class="viz-btn primary" id="btnPlay">Play</button>
+          <button type="button" class="viz-btn" id="btnStep">Step Frame</button>
+          <button type="button" class="viz-btn" id="btnReset">Reset</button>
+        </div>
+        <label class="viz-check" id="wrapFix">
+          <input type="checkbox" id="chkFix" />
+          <span id="lblFix">Enable fix</span>
+        </label>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Bounce e</span>
+          <input type="range" id="rngRest" min="0.3" max="1.0" step="0.05" value="0.90" />
+          <span class="viz-val" id="valRest">0.90</span>
+        </div>
+      </div>
+      <div class="viz-formula" id="outNote">Wall bounce: when x + r &gt; right wall, clamp x and invert vx (vx = -e · vx).</div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Position (x, y)</span>
+          <span class="viz-stat-v" id="outPos">(160, 170)</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">Velocity (vx, vy)</span>
+          <span class="viz-stat-v" id="outVel">(260, -150)</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">Step Δp = v · Δt</span>
+          <span class="viz-stat-v" id="outStep">4.3 px</span>
+        </div>
+        <div class="viz-stat danger">
+          <span class="viz-stat-k">Status</span>
+          <span class="viz-stat-v" id="outStatus">Moving</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const modeBounce = document.getElementById("modeBounce");
+      const modeStuck = document.getElementById("modeStuck");
+      const modeTunnel = document.getElementById("modeTunnel");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnStep = document.getElementById("btnStep");
+      const btnReset = document.getElementById("btnReset");
+      const chkFix = document.getElementById("chkFix");
+      const lblFix = document.getElementById("lblFix");
+      const wrapFix = document.getElementById("wrapFix");
+      const rngRest = document.getElementById("rngRest");
+      const valRest = document.getElementById("valRest");
+      const outNote = document.getElementById("outNote");
+      const outPos = document.getElementById("outPos");
+      const outVel = document.getElementById("outVel");
+      const outStep = document.getElementById("outStep");
+      const outStatus = document.getElementById("outStatus");
+
+      let mode = "bounce"; // "bounce" | "stuck" | "tunnel"
+      let playing = false;
+      let rafId = null;
+      let lastTs = 0;
+      let dragVel = false;
+      let hoverVel = false;
+
+      function stopPlay() {
+        playing = false;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        btnPlay.textContent = "Play";
+      }
+
+      let ball = { x: 160, y: 170, vx: 260, vy: -150, r: 22 };
+      let trail = [];
+      let flashWall = null; // "left"|"right"|"top"|"bottom"|"barrier"
+      let flashAlpha = 0;
+      let statusText = "Ready";
+      let tunnelAccum = 0;
+
+      function arena(w, h) {
+        const pad = 26;
+        return {
+          left: pad,
+          right: w - pad,
+          top: pad + 12,
+          bottom: h - pad,
+          barrierX: w * 0.56,
+          barrierW: 14,
+        };
+      }
+
+      function setupScenario(newMode) {
+        mode = newMode;
+        stopPlay();
+        trail = [];
+        flashWall = null;
+        flashAlpha = 0;
+        tunnelAccum = 0;
+
+        modeBounce.classList.toggle("active", mode === "bounce");
+        modeStuck.classList.toggle("active", mode === "stuck");
+        modeTunnel.classList.toggle("active", mode === "tunnel");
+
+        const w = stage.width || 640;
+        const h = stage.height || 360;
+        const A = arena(w, h);
+
+        if (mode === "bounce") {
+          wrapFix.style.display = "none";
+          rngRest.value = "0.90";
+          ball = { x: A.left + 110, y: (A.top + A.bottom) * 0.52, vx: 280, vy: -175, r: 22 };
+          statusText = "Ready";
+          outNote.textContent =
+            "Wall bounce: check center ± radius against walls, clamp position, and invert vx or vy.";
+        } else if (mode === "stuck") {
+          wrapFix.style.display = "inline-flex";
+          lblFix.textContent = "Fix: only invert when moving outward + clamp";
+          rngRest.value = "0.50";
+          // Start 48 px from right wall edge so step 2 overshoots by 23.4 px > damped rebound 17.85 px!
+          ball = { x: A.right - 72, y: (A.top + A.bottom) * 0.5, vx: 420, vy: 0, r: 24 };
+          statusText = chkFix.checked ? "Fix ON (clean bounce)" : "Bug ON (watch wall jitter!)";
+          outNote.textContent = chkFix.checked
+            ? "Fix ON: only invert velocity when pointing into the wall, and clamp x to wall − r."
+            : "Naive bug: ball overshoots wall, halves speed (e=0.5), cannot escape in 1 step, and flips back and forth inside the wall!";
+        } else {
+          wrapFix.style.display = "inline-flex";
+          lblFix.textContent = "Fix: Substepping (8 substeps)";
+          rngRest.value = "0.95";
+          // Anchor velocity to barrier distance so frame 2 lands 0.5*step before barrier and frame 3 jumps 0.5*step past it at all viewport widths!
+          const startX = A.left + 52;
+          const bigDt = 0.09;
+          const tunnelVx = Math.max(920, (A.barrierX - startX) / (2.5 * bigDt));
+          ball = { x: startX, y: (A.top + A.bottom) * 0.5, vx: tunnelVx, vy: 0, r: 16 };
+          statusText = chkFix.checked ? "Substepping ON" : "Discrete (1 step/frame)";
+          outNote.textContent = chkFix.checked
+            ? "Substepping ON: splitting Δt into 8 substeps catches the thin barrier before the ball skips across it."
+            : "Tunneling: with large velocity · Δt (> barrier + 2r), discrete position updates jump straight through the wall!";
+        }
+        syncUI();
+        stage.redraw();
+      }
+
+      function stepPhysics(dt) {
+        const A = arena(stage.width, stage.height);
+        const e = parseFloat(rngRest.value);
+        trail.push({ x: ball.x, y: ball.y });
+        if (trail.length > 26) trail.shift();
+
+        if (mode === "bounce") {
+          ball.x += ball.vx * dt;
+          ball.y += ball.vy * dt;
+          if (ball.x - ball.r < A.left) {
+            ball.x = A.left + ball.r;
+            if (ball.vx < 0) ball.vx = -ball.vx * e;
+            flashWall = "left";
+            flashAlpha = 1;
+            statusText = "Reflected vx on LEFT wall";
+          } else if (ball.x + ball.r > A.right) {
+            ball.x = A.right - ball.r;
+            if (ball.vx > 0) ball.vx = -ball.vx * e;
+            flashWall = "right";
+            flashAlpha = 1;
+            statusText = "Reflected vx on RIGHT wall";
+          }
+          if (ball.y - ball.r < A.top) {
+            ball.y = A.top + ball.r;
+            if (ball.vy < 0) ball.vy = -ball.vy * e;
+            flashWall = "top";
+            flashAlpha = 1;
+            statusText = "Reflected vy on TOP wall";
+          } else if (ball.y + ball.r > A.bottom) {
+            ball.y = A.bottom - ball.r;
+            if (ball.vy > 0) ball.vy = -ball.vy * e;
+            flashWall = "bottom";
+            flashAlpha = 1;
+            statusText = "Reflected vy on BOTTOM wall";
+          }
+        } else if (mode === "stuck") {
+          // Deliberately large discrete frame step so overshoot is visible
+          const stepDt = 0.085;
+          ball.x += ball.vx * stepDt;
+          if (ball.x + ball.r > A.right) {
+            flashWall = "right";
+            flashAlpha = 1;
+            if (chkFix.checked) {
+              ball.x = A.right - ball.r;
+              if (ball.vx > 0) ball.vx = -ball.vx * e;
+              statusText = "Cleanly escaped wall!";
+            } else {
+              // Naive buggy rule: always invert & damp without clamping or checking direction!
+              ball.vx = -ball.vx * e;
+              statusText = "STUCK oscillating inside wall!";
+            }
+          } else if (ball.x - ball.r < A.left) {
+            ball.x = A.left + ball.r;
+            if (ball.vx < 0) ball.vx = -ball.vx * e;
+            flashWall = "left";
+            flashAlpha = 1;
+          }
+        } else {
+          // Tunneling demo with a coarse tick (dt = 0.09s)
+          const bigDt = 0.09;
+          const substeps = chkFix.checked ? 8 : 1;
+          const subDt = bigDt / substeps;
+          const bx1 = A.barrierX - A.barrierW / 2;
+          const bx2 = A.barrierX + A.barrierW / 2;
+          let hitBarrier = false;
+
+          for (let s = 0; s < substeps; s++) {
+            const prevX = ball.x;
+            ball.x += ball.vx * subDt;
+            const overlapsBarrier = ball.x + ball.r > bx1 && ball.x - ball.r < bx2;
+            if (overlapsBarrier) {
+              hitBarrier = true;
+              flashWall = "barrier";
+              flashAlpha = 1;
+              if (ball.vx > 0) {
+                ball.x = bx1 - ball.r;
+                ball.vx = -ball.vx * e;
+              } else {
+                ball.x = bx2 + ball.r;
+                ball.vx = -ball.vx * e;
+              }
+              statusText = chkFix.checked ? "Substep caught barrier!" : "Hit barrier";
+            } else if (
+              !chkFix.checked &&
+              ((prevX + ball.r <= bx1 && ball.x - ball.r >= bx2) ||
+                (prevX - ball.r >= bx2 && ball.x + ball.r <= bx1))
+            ) {
+              statusText = "TUNNELED THROUGH BARRIER!";
+              flashWall = "barrier";
+              flashAlpha = 1;
+            }
+            if (ball.x + ball.r > A.right) {
+              ball.x = A.right - ball.r;
+              ball.vx = -Math.abs(ball.vx) * e;
+            } else if (ball.x - ball.r < A.left) {
+              ball.x = A.left + ball.r;
+              ball.vx = Math.abs(ball.vx) * e;
+            }
+          }
+          if (!hitBarrier && Math.abs(ball.vx) < 20) {
+            statusText = "Slowed down";
+          }
+        }
+      }
+
+      function syncUI() {
+        valRest.textContent = parseFloat(rngRest.value).toFixed(2);
+        outPos.textContent = `(${Math.round(ball.x)}, ${Math.round(ball.y)})`;
+        outVel.textContent = `(${Math.round(ball.vx)}, ${Math.round(ball.vy)})`;
+        const effDt = mode === "bounce" ? 1 / 60 : mode === "stuck" ? 0.085 : 0.09;
+        const stepLen = Math.hypot(ball.vx, ball.vy) * effDt;
+        outStep.textContent = `${V.fmt(stepLen, 1)} px / frame`;
+        outStatus.textContent = statusText;
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const A = arena(w, h);
+        if (mode === "bounce") {
+          ball.x = Math.max(A.left + ball.r, Math.min(A.right - ball.r, ball.x));
+          ball.y = Math.max(A.top + ball.r, Math.min(A.bottom - ball.r, ball.y));
+        }
+
+        // Arena box
+        ctx.fillStyle = P.surface;
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(A.left, A.top, A.right - A.left, A.bottom - A.top);
+        ctx.globalAlpha = 1;
+
+        ctx.strokeStyle = P.border || P.gridMajor;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(A.left, A.top, A.right - A.left, A.bottom - A.top);
+
+        // Flash hit wall
+        if (flashWall && flashAlpha > 0.02) {
+          ctx.save();
+          ctx.strokeStyle = mode === "stuck" && !chkFix.checked ? P.red : P.amber;
+          ctx.lineWidth = 5;
+          ctx.globalAlpha = flashAlpha;
+          ctx.beginPath();
+          if (flashWall === "left") {
+            ctx.moveTo(A.left, A.top); ctx.lineTo(A.left, A.bottom);
+          } else if (flashWall === "right") {
+            ctx.moveTo(A.right, A.top); ctx.lineTo(A.right, A.bottom);
+          } else if (flashWall === "top") {
+            ctx.moveTo(A.left, A.top); ctx.lineTo(A.right, A.top);
+          } else if (flashWall === "bottom") {
+            ctx.moveTo(A.left, A.bottom); ctx.lineTo(A.right, A.bottom);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Thin barrier in tunneling mode
+        if (mode === "tunnel") {
+          const bx = A.barrierX - A.barrierW / 2;
+          ctx.fillStyle = flashWall === "barrier" && flashAlpha > 0.1 ? P.red : P.purple;
+          ctx.globalAlpha = 0.85;
+          ctx.fillRect(bx, A.top + 8, A.barrierW, A.bottom - A.top - 16);
+          ctx.globalAlpha = 1;
+          V.drawBadge(ctx, `Barrier (${A.barrierW} px)`, A.barrierX, A.top + 22, { color: P.purple });
+        }
+
+        // Trail (shows discrete jump frames clearly!)
+        for (let i = 0; i < trail.length; i++) {
+          const tp = trail[i];
+          const a = ((i + 1) / trail.length) * (mode === "tunnel" ? 0.55 : 0.35);
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, mode === "tunnel" ? ball.r : Math.max(3, ball.r * 0.28), 0, Math.PI * 2);
+          ctx.strokeStyle = P.cyan;
+          ctx.fillStyle = P.cyan;
+          ctx.globalAlpha = a;
+          if (mode === "tunnel") {
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else {
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        // Ball
+        const stuckOverlap = ball.x + ball.r > A.right + 1;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+        ctx.fillStyle = stuckOverlap ? P.red : P.blue;
+        ctx.globalAlpha = 0.25;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = stuckOverlap ? P.red : P.blue;
+        ctx.stroke();
+
+        // Radius annotation line
+        ctx.strokeStyle = P.textMuted;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x, ball.y - ball.r);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Velocity vector arrow
+        const vScale = mode === "tunnel" ? 0.09 : 0.26;
+        const vxTip = ball.x + ball.vx * vScale;
+        const vyTip = ball.y + ball.vy * vScale;
+        V.drawArrow(ctx, ball.x, ball.y, vxTip, vyTip, {
+          color: P.amber,
+          width: 3,
+        });
+
+        // Draggable velocity handle in bounce mode
+        if (mode === "bounce") {
+          V.drawHandle(ctx, vxTip, vyTip, {
+            color: P.amber,
+            radius: 6.5,
+            hover: hoverVel,
+            active: dragVel,
+          });
+        }
+      });
+
+      function tick(ts) {
+        rafId = null;
+        if (!playing) return;
+        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+        lastTs = ts;
+        if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.5);
+
+        if (mode === "bounce") {
+          stepPhysics(dt);
+        } else {
+          // Run discrete slow-motion frames so students see every jump!
+          tunnelAccum += dt;
+          const period = mode === "stuck" ? 0.28 : 0.36;
+          if (tunnelAccum >= period) {
+            tunnelAccum -= period;
+            stepPhysics(period);
+          }
+        }
+        syncUI();
+        stage.redraw();
+        rafId = requestAnimationFrame(tick);
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          if (mode !== "bounce") return false;
+          const vScale = 0.26;
+          const tipX = ball.x + ball.vx * vScale;
+          const tipY = ball.y + ball.vy * vScale;
+          if (Math.hypot(pos.x - tipX, pos.y - tipY) <= 24) {
+            dragVel = true;
+            canvas.style.cursor = "grabbing";
+            return true;
+          }
+          return false;
+        },
+        onDrag(pos) {
+          const vScale = 0.26;
+          ball.vx = Math.max(-600, Math.min(600, (pos.x - ball.x) / vScale));
+          ball.vy = Math.max(-500, Math.min(500, (pos.y - ball.y) / vScale));
+          syncUI();
+          stage.redraw();
+        },
+        onUp() {
+          dragVel = false;
+          canvas.style.cursor = hoverVel ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          if (mode !== "bounce") {
+            hoverVel = false;
+            canvas.style.cursor = "default";
+            return;
+          }
+          const vScale = 0.26;
+          const near = Math.hypot(pos.x - (ball.x + ball.vx * vScale), pos.y - (ball.y + ball.vy * vScale)) <= 20;
+          if (near !== hoverVel) {
+            hoverVel = near;
+            canvas.style.cursor = near ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hoverVel = false;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      btnPlay.addEventListener("click", () => {
+        if (playing) {
+          stopPlay();
+        } else {
+          stopPlay();
+          playing = true;
+          btnPlay.textContent = "Pause";
+          lastTs = 0;
+          rafId = requestAnimationFrame(tick);
+        }
+      });
+
+      btnStep.addEventListener("click", () => {
+        stopPlay();
+        stepPhysics(1 / 30);
+        syncUI();
+        stage.redraw();
+      });
+
+      btnReset.addEventListener("click", () => setupScenario(mode));
+      modeBounce.addEventListener("click", () => setupScenario("bounce"));
+      modeStuck.addEventListener("click", () => setupScenario("stuck"));
+      modeTunnel.addEventListener("click", () => setupScenario("tunnel"));
+      chkFix.addEventListener("change", () => setupScenario(mode));
+      rngRest.addEventListener("input", () => syncUI());
+
+      requestAnimationFrame(() => setupScenario("bounce"));
+    })();
+  </script>
+</body>
+</html>
