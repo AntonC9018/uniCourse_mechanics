@@ -312,7 +312,7 @@ and the player's position?
 
 Use dot product for this.
 
-First, compute the vector from the enemy ($` E `$) to the player ($` P `$), call it $` v `$.
+First, compute the vector from the enemy ($` E `$) to the player ($` P `$), call it $` \vec{v} `$.
 
 $` \vec{v} = P - E `$
 
@@ -373,7 +373,7 @@ $` \hat{d} = \frac{\vec{v}}{|\vec{v}|} `$
 ---
 #### Line segment as an interpolation between two points
 
-If you have a starting ($` S `$) and an ending ($` E `$) position vectors of an object,
+If an object moves from a starting point $` S `$ to an ending point $` E `$,
 how would you go about animating a smooth translation of it between those two points,
 spread over $` t_0 `$ seconds (say, $` t_0 = 2 `$),
 with each new position drawn each frame of the game?
@@ -383,7 +383,7 @@ with each new position drawn each frame of the game?
 
 **Interpolation** is the technique you'd usually use to solve this problem.
 
-The basic idea is that you'd define a vector-valued function $` f(t) `$,
+The basic idea is that you'd define a point-valued function $` f(t) `$,
 which is going to be called each frame to determine 
 the visual position of the object in that frame.
 $` t `$ in that function is the **time passed since the movement started**.
@@ -430,7 +430,9 @@ of the second point, and kinda add that together.
 
 So you get the following:
 
-$` g(p) = p \vec{S} + (1 - p) \vec{E} `$
+$` g(p) = p S + (1 - p) E `$
+
+Adding scaled points like this is valid because the weights add up to 1.
 </details>
 
 <details>
@@ -447,13 +449,13 @@ by the whole $` \vec{v} `$ to $` E `$.
 At $` p = \frac{1}{2} `$, you'd move by half of $` \vec{v} `$ 
 giving you the point between the two, exactly.
 
-$` \vec{v} = \vec{E} - \vec{S}`$
+$` \vec{v} = E - S`$
 
-$` g(p) = p \vec{v} + \vec{S} `$
+$` g(p) = p \vec{v} + S `$
 
 This is equivalent to the "combination of 2 points" interpretation:
 
-$` p \vec{v} + \vec{S} = \\\\ p (\vec{E} - \vec{S}) + \vec{S} = \\\\ p \vec{E} - p \vec{S} + \vec{S} = \\\\ p \vec{E} + (1 - p) \vec{S} `$
+$` p \vec{v} + S = \\\\ p (E - S) + S = \\\\ p E - p S + S = \\\\ p E + (1 - p) S `$
 </details>
 
 </details>
@@ -499,10 +501,10 @@ before applying the movement.
 The goal is to find a vector that points in the same direction as $` \vec{v} `$,
 but has a length no longer than $` 5 `$.
 
-The idea is to first check if the length of $` v `$ is already below limit.
+The idea is to first check if the length of $` \vec{v} `$ is already below limit.
 In case it isn't, only then should it be set to $` 5 `$.
 
-Next, find the unit vector pointing in the same direction as $` v `$.
+Next, find the unit vector pointing in the same direction as $` \vec{v} `$.
 Next, rescale that vector to $` 5 `$.
 
 Expressed as a function:
