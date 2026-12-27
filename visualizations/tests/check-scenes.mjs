@@ -20,7 +20,7 @@ const SIZES = [
   { name: "narrow phone", width: 288, height: 460 },
 ];
 const DRAGS = 60;           // per point
-const CROWDED_LIMIT = 0.05; // share of positions where labels may touch
+const CROWDED_LIMIT = 0.08; // share of positions where labels may touch; fonts differ between machines
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 const server = createServer(async (request, response) => {

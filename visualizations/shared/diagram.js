@@ -116,8 +116,9 @@ const Diagram = (() => {
         taken.push({ x: p.x, y: p.y, w: radius, h: radius });
       },
       /** Puts a label at the first free place, or the least crowded one. A place is a world point `at`;
-          with `toward`, the label sits next to that point in that direction, `gap` pixels clear of it. */
+          with `toward`, the label sits next to that point in that direction, `gap` pixels clear of it. Without places, the label is hidden. */
       label(key, markupText, places, { opacity = 1, color = "" } = {}) {
+        if (!places.length) return; // redraw() hides labels that aren't placed
         let el = labels.get(key);
         if (!el) {
           el = document.createElement("div");
