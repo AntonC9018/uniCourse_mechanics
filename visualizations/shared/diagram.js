@@ -3,9 +3,11 @@
    World space has its origin at the view's (ox, oy) pixel, y up, and `unit` pixels per unit. */
 const Diagram = (() => {
   const TAU = Math.PI * 2;
+  const ENEMY_RADIUS = 18, PLAYER_RADIUS = 14; // px
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const wrapAngle = (a) => a - TAU * Math.round(a / TAU);
   const polar = (a, r = 1) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+  const add = (a, b, scale = 1) => ({ x: a.x + b.x * scale, y: a.y + b.y * scale });
   const smoothstep = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const format = (x) => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2).replace("-", "−");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,6 +22,10 @@ const Diagram = (() => {
       vector: (s, color) => accent(s, "→", color),
       length: (x, color = "") => `<mrow class="${color}"><mo stretchy="false">|</mo>${x}<mo stretchy="false">|</mo></mrow>`,
       cos: (x, color = "") => `<mrow class="${color}"><mi>cos</mi><mo>&#8289;</mo>${x}</mrow>`,
+      component: (s, axis, color = "") => `<msub class="${color}"><mi>${s}</mi><mi>${axis}</mi></msub>`,
+      /** Two values of a scene above each other, as a column vector. */
+      column: (x, y, color = "") => `<math class="value"><mrow class="${color}"><mo class="bracket" stretchy="false">(</mo><mtable rowspacing="0">
+        <mtr><mtd><mtext data-value="${x}"></mtext></mtd></mtr><mtr><mtd><mtext data-value="${y}"></mtext></mtd></mtr></mtable><mo class="bracket" stretchy="false">)</mo></mrow></math>`,
       paren: (x) => `<mrow><mo stretchy="false">(</mo>${x}<mo stretchy="false">)</mo></mrow>`,
       frac: (a, b, color = "") => `<mfrac class="${color}"><mrow>${a}</mrow><mrow>${b}</mrow></mfrac>`,
       render: (x) => `<math displaystyle="true">${x}</math>`,
@@ -56,6 +62,41 @@ const Diagram = (() => {
       arcPath(from, to, radius, center = { x: 0, y: 0 }) {
         const c = g.toPixel(center), p = (a) => `${c.x + Math.cos(a) * radius} ${c.y - Math.sin(a) * radius}`;
         return `M${p(from)}A${radius} ${radius} 0 ${Math.abs(to - from) > Math.PI ? 1 : 0} ${to > from ? 0 : 1} ${p(to)}`;
+      },
+      /** Lines at whole units, with stronger axes through the origin. */
+      grid() {
+        let d = "";
+        for (let x = Math.ceil(-g.ox / g.unit); x * g.unit < g.width - g.ox; x++) if (x) d += `M${g.ox + x * g.unit} 0V${g.height}`;
+        for (let y = Math.ceil(-g.oy / g.unit); y * g.unit < g.height - g.oy; y++) if (y) d += `M0 ${g.oy + y * g.unit}H${g.width}`;
+        g.add(`<path d="${d}" stroke="var(--line)" opacity=".4"/>
+          <path d="M${g.ox} 0V${g.height}M0 ${g.oy}H${g.width}" stroke="var(--line)" stroke-width="1.5"/>`);
+      },
+      /** The open circle that marks a draggable point. */
+      knob(at, { color = "ink", opacity = 1 } = {}) {
+        const p = g.toPixel(at);
+        g.add(`<circle cx="${p.x}" cy="${p.y}" r="6" fill="var(--bg)" stroke="var(--${color})" stroke-width="2.5" opacity="${opacity}"/>`);
+      },
+      /** `look` turns the enemy, `gaze` its pupils. */
+      enemy(at, look, gaze = look, { opacity = 1 } = {}) {
+        const e = g.toPixel(at), pupil = polar(gaze, 1.7);
+        const eyes = [0.55, -0.55].map((a) => {
+          const q = polar(look + a, 10.5);
+          return `<circle cx="${e.x + q.x}" cy="${e.y - q.y}" r="4" fill="#fff"/>
+            <circle cx="${e.x + q.x + pupil.x}" cy="${e.y - q.y - pupil.y}" r="2" fill="#15181e"/>`;
+        }).join("");
+        g.add(`<g opacity="${opacity}"><circle cx="${e.x}" cy="${e.y}" r="${ENEMY_RADIUS}" fill="var(--enemy)"/>${eyes}</g>`);
+      },
+      /** `ring` is the opacity of the circle that shows the player is seen. */
+      player(at, { ring = 0, opacity = 1 } = {}) {
+        const p = g.toPixel(at);
+        g.add(`<g opacity="${opacity}"><circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS + 6}" fill="none" stroke="var(--player)" stroke-width="2.5" opacity="${ring}"/>
+          <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
+          <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text></g>`);
+      },
+      /** Whether the point is in the figure, `margin` pixels clear of its edge. */
+      inside(at, margin) {
+        const p = g.toPixel(at);
+        return p.x >= margin && p.y >= margin && p.x <= g.width - margin && p.y <= g.height - margin;
       },
       /** Reserves a disc that labels must stay off. */
       block(at, radius) {
@@ -279,8 +320,9 @@ const Diagram = (() => {
     };
   }
 
-  /** A demonstration that plays once when `host` comes into view: play(t) with t from 0 to 1. stop() ends it. */
-  function intro(host, { delay = 900, length = 3200, play, wake }) {
+  /** A demonstration that plays once when `host` comes into view: play(t) with t from 0 to 1. stop() ends it.
+      It is over before the site's interaction hint starts, after 4 seconds. */
+  function intro(host, { delay = 500, length = 2600, play, wake }) {
     let time = Infinity;
     if (!reducedMotion) {
       const seen = new IntersectionObserver((entries) => {
@@ -363,5 +405,5 @@ const Diagram = (() => {
     };
   }
 
-  return { scene, math, clamp, wrapAngle, polar, format };
+  return { scene, math, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format };
 })();

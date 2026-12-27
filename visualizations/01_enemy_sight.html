@@ -21,14 +21,12 @@
   <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const { math: m, clamp, wrapAngle, polar, format } = Diagram;
+      const { math: m, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format } = Diagram;
       const DEG = Math.PI / 180;
       const HALF_MIN = 15 * DEG, HALF_MAX = 80 * DEG;
-      const ENEMY_RADIUS = 18, PLAYER_RADIUS = 14;
       const EDGE = 1.5; // distance of the view edge handles from the enemy
 
       const state = { enemy: { x: -1.3, y: -0.5 }, look: 80 * DEG, half: 20 * DEG, player: { x: 1.2, y: 0.4 } };
-      const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
 
       function solve() {
         const dx = state.player.x - state.enemy.x, dy = state.player.y - state.enemy.y;
@@ -84,15 +82,10 @@
 
       function draw(g, show, { glow, legsE, legsD, legsP }) {
         const k = solve(), { enemy, player, look, half } = state;
-        const e = g.toPixel(enemy), p = g.toPixel(player), nose = add(enemy, polar(look));
+        const e = g.toPixel(enemy), nose = add(enemy, polar(look));
         const from = look - half, to = look + half, far = Math.hypot(g.width, g.height);
 
-        // Coordinate grid
-        let grid = "";
-        for (let x = Math.ceil(-g.ox / g.unit); x * g.unit < g.width - g.ox; x++) if (x) grid += `M${g.ox + x * g.unit} 0V${g.height}`;
-        for (let y = Math.ceil(-g.oy / g.unit); y * g.unit < g.height - g.oy; y++) if (y) grid += `M0 ${g.oy + y * g.unit}H${g.width}`;
-        g.add(`<path d="${grid}" stroke="var(--line)" opacity=".4"/>
-          <path d="M${g.ox} 0V${g.height}M0 ${g.oy}H${g.width}" stroke="var(--line)" stroke-width="1.5"/>`);
+        g.grid();
 
         // View cone, fading out with distance
         g.add(`<radialGradient id="cone" gradientUnits="userSpaceOnUse" cx="${e.x}" cy="${e.y}" r="${Math.max(g.width * 0.75, g.height)}">
@@ -101,9 +94,9 @@
           <path d="${g.arcPath(from, to, far, enemy)}L${e.x} ${e.y}Z" fill="url(#cone)" opacity="${show.beta}"/>
           <path d="${g.arcPath(from, to, 38, enemy)}" fill="none" stroke="var(--ink)" stroke-width="2.5" opacity="${show.beta}"/>`);
         for (const side of [1, -1]) {
-          const at = edgePoint(side), q = g.toPixel(at);
+          const at = edgePoint(side);
           g.line(enemy, at, "sight", 2, `opacity="${show.beta}"`);
-          g.add(`<circle cx="${q.x}" cy="${q.y}" r="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="2.5" opacity="${show.beta}"/>`);
+          g.knob(at, { opacity: show.beta });
         }
 
         // x first, then y, from the origin (or from the enemy, for its direction)
@@ -119,15 +112,8 @@
         leg(enemy, nose, "d", legsD);
 
         g.arrow(enemy, nose, "d", { width: 4.5, head: 15, opacity: show.d });
-        const eyes = [0.55, -0.55].map((a) => {
-          const q = polar(look + a, 10.5), gaze = polar(k.seen ? k.angle : look, 1.7);
-          return `<circle cx="${e.x + q.x}" cy="${e.y - q.y}" r="4" fill="#fff"/>
-            <circle cx="${e.x + q.x + gaze.x}" cy="${e.y - q.y - gaze.y}" r="2" fill="#15181e"/>`;
-        }).join("");
-        g.add(`<g opacity="${show.E}"><circle cx="${e.x}" cy="${e.y}" r="${ENEMY_RADIUS}" fill="var(--enemy)"/>${eyes}</g>
-          <g opacity="${show.P}"><circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS + 6}" fill="none" stroke="var(--player)" stroke-width="2.5" opacity="${glow}"/>
-          <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
-          <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text></g>`);
+        g.enemy(enemy, look, k.seen ? k.angle : look, { opacity: show.E });
+        g.player(player, { ring: glow, opacity: show.P });
 
         // Labels, most constrained first
         g.block(enemy, ENEMY_RADIUS);

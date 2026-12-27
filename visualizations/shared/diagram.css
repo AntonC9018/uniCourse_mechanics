@@ -42,6 +42,8 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
 .formula .fraction > :first-child { box-shadow: 0 .75px currentColor; }
 .formula .fraction > :last-child { box-shadow: 0 -.75px currentColor; }
 .formula .value { font-size: 20px; align-self: baseline; }
+.formula mtd { padding: .08em .1em; }
+.formula .bracket { font-size: 2em; font-weight: 100; } /* fonts without a MATH table don't stretch it */
 .term { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 2px 5px;
   line-height: 1.15; cursor: pointer; transition: background .15s; }
 .term:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
