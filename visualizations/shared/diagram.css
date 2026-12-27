@@ -34,18 +34,20 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
 
 .c-player { color: var(--player); } .c-enemy { color: var(--enemy); } .c-d { color: var(--d); } .c-v { color: var(--v); } .c-a { color: var(--a); }
 
-.formula { display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 24px; margin-top: 6px; }
-.formula .side { display: grid; justify-items: center; }
-.formula .symbols { min-height: 62px; display: grid; place-items: center; }
-.formula .value { font-size: 19px; font-variant-numeric: tabular-nums; }
-.formula .fraction { display: grid; justify-items: center; }
-.formula .fraction > :first-child { border-bottom: 1.5px solid currentColor; }
+.formula { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; justify-items: center;
+  align-items: center; column-gap: 12px; row-gap: 6px; font-size: 24px; margin-top: 6px; }
+/* Equal halves put the fraction bar on the row's center line, level with the operators. */
+.formula .fraction { display: grid; grid-template-rows: 1fr 1fr; }
+.formula .fraction > * { display: flex; justify-content: center; align-items: center; padding: 1px 0; }
+.formula .fraction > :first-child { box-shadow: 0 .75px currentColor; }
+.formula .fraction > :last-child { box-shadow: 0 -.75px currentColor; }
+.formula .value { font-size: 20px; align-self: baseline; }
 .term { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 2px 5px;
   line-height: 1.15; cursor: pointer; transition: background .15s; }
 .term:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
 .term.shown { background: color-mix(in srgb, currentColor 16%, transparent); }
 .term[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); }
-.verdict { margin: 6px 0 0; text-align: center; }
+.verdict { margin: 12px 0 0; text-align: center; }
 .hint { margin: 8px 0 0; text-align: center; color: var(--dim); font-size: 13px; }
 .explanation { display: grid; grid-template-columns: 44px minmax(0, 32em) 44px; justify-content: center; align-items: center;
   margin-top: 10px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -59,7 +61,7 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
 .explanation p { margin: 2px 0 0; font-size: 15px; line-height: 1.45; }
 @media (max-width: 480px) {
   .viz-standalone-title { font-size: 15px; } .viz-btn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
-  .formula { font-size: 20px; gap: 4px; } .formula .symbols { min-height: 54px; } .formula .value { font-size: 15px; }
+  .formula { font-size: 21px; column-gap: 5px; row-gap: 3px; } .formula .value { font-size: 17px; }
   .explanation { grid-template-columns: 34px minmax(0, 1fr) 34px; margin-top: 6px; padding: 4px 0; }
   .explanation p { font-size: 14px; }
 }
