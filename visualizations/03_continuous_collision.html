@@ -18,12 +18,16 @@
       const { math: m, add, clamp, format } = Diagram;
       const RA = 0.4, RB = 0.6, R = RA + RB, SHORTEST = 1.2, LONGEST = 5.6;
       // time: how far the moving copy is along the step, from 0 to 1
-      const state = { A: { x: -3, y: -0.7 }, v: { x: 5.2, y: 0.9 }, B: { x: 0.5, y: 0.4 }, time: 1 };
+      const state = { A: { x: -3, y: -1 }, v: { x: 5.2, y: 0.9 }, B: { x: 0.5, y: 0.1 }, time: 1 };
       function solve() {
         const { A, v, B } = state, D = add(B, A, -1), speed = Math.hypot(v.x, v.y), dir = { x: v.x / speed, y: v.y / speed };
         const p = D.x * dir.x + D.y * dir.y, foot = add(A, dir, p), h = Math.hypot(B.x - foot.x, B.y - foot.y);
         const crosses = h < R && p > 0, q = crosses ? Math.sqrt(R * R - h * h) : 0, s = p - q;
-        return { speed, dir, p, q, s, h, foot, crosses, hit: crosses && s <= speed, contact: add(A, dir, s) };
+        const contact = add(A, dir, s), hit = crosses && s <= speed, t = s / speed;
+        // After the hit: equal balls, B at rest. The part of v along the line between the centers goes over to B.
+        const n = add(B, contact, -1), along = (v.x * n.x + v.y * n.y) / (R * R);
+        const vB = { x: n.x * along, y: n.y * along }, vA = add(v, vB, -1);
+        return { speed, dir, p, q, s, h, foot, crosses, hit, contact, t, vA, vB, endA: add(contact, vA, 1 - t), endB: add(B, vB, 1 - t) };
       }
 
       const s = m.id("s", "c-player"), p = m.id("p", "c-d"), q = m.id("q", "c-a"), h = m.id("h", "c-sight");
@@ -35,6 +39,8 @@
           text: `The way to the point of the path nearest to B: the projection of the line from A to B on the velocity.` },
         q: { name: "Way back", parts: ["q"], formula: q + m.op("=") + `<msqrt>${square(m.paren(`<msub><mi>r</mi><mi>A</mi></msub><mo>+</mo><msub><mi>r</mi><mi>B</mi></msub>`))}<mo>−</mo>${square(h)}</msqrt>`,
           text: `They touch earlier, when the centers are both radii apart. That is the long side of the right triangle.` },
+        rest: { name: "Rest of the step", parts: ["rest"], formula: "<mtext>rest</mtext>" + m.op("=") + "<mn>1</mn>" + m.op("−") + s + m.op("/") + m.length(m.vector("v", "c-v")),
+          text: `The step isn't over at the contact. For the rest of it, both balls move on with their new velocities (the thin arrows).` },
       };
 
       const { figure, handle, start } = Diagram.scene({
@@ -47,13 +53,13 @@
         },
         verdict() {
           const k = solve();
-          if (k.hit) return `They touch after ${Math.round(k.s / k.speed * 100)}% of the step.`;
+          if (k.hit) { const done = Math.round(k.t * 100); return `${done}% to the contact, ${100 - done}% after it.`; }
           return k.crosses ? "They would touch, but not in this step." : k.p <= 0 ? "The ball moves away: no hit." : "The ball passes by: no hit.";
         },
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 8, h / 4.2) }),
         draw,
         fades: { hit: () => solve().hit, crosses: () => solve().crosses, copy: () => state.time < 1 },
-        // A copy flies until it touches B.
+        // A copy flies to the contact, and then both balls move on.
         play: { length: 2600, set(t) { state.time = t; } },
       });
 
@@ -83,7 +89,17 @@
         g.disc(A, "player", { radius: a, text: "A" });
         g.disc(B, "enemy", { radius: 10, text: "B" });
         g.knob(tip(), { color: "v" });
-        if (copy > 0.02) g.disc(add(A, v, time * (k.hit ? k.s / k.speed : 1)), "player", { radius: a, opacity: 0.7 * copy });
+        if (k.hit) {
+          for (const [from, end, color, radius] of [[k.contact, k.endA, "player", a], [B, k.endB, "enemy", b]]) {
+            g.disc(end, color, { radius, soft: true, opacity: 0.8 * hit * show.rest });
+            g.arrow(from, end, "ink", { width: 3, head: 11, opacity: hit * show.rest });
+          }
+        }
+        if (copy > 0.02) {
+          const late = k.hit ? Math.max(0, time - k.t) : 0;
+          g.disc(late ? add(k.contact, k.vA, late) : add(A, v, time), "player", { radius: a, text: "A", opacity: 0.85 * copy });
+          if (late) g.disc(add(B, k.vB, late), "enemy", { radius: b, text: "B", opacity: 0.85 * copy });
+        }
 
         g.block(A, a); g.block(B, 10); g.block(tip(), 9);
         if (k.p > 0.3) g.label("p", p, g.beside(add(A, shift), add(k.foot, shift), 3), { opacity: show.p });

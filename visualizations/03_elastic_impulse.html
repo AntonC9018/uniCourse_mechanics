@@ -31,6 +31,16 @@
         return { closing, J, A: vA - J / mA, B: vB + J / mB };
       }
 
+      /** When the balls touch, and where they are then. */
+      function contact() {
+        const a = radius(state.mA), b = radius(state.mB), { closing } = solve();
+        if (closing <= 0) return { until: Infinity, A: centerX("A"), B: centerX("B") };
+        const until = 2 * GAP / (closing * SCALE), touch = centerX("A") + a + state.vA * SCALE * until;
+        // Balls that are almost equally fast meet far away; the row below stays in the figure.
+        const x = clamp(touch, 2 * a - 2.4, 3.2 - 2 * b);
+        return { until, A: x - a, B: x + b };
+      }
+
       const J = m.id("J", "c-player"), e = m.id("e", "c-a"), v = (key, color = "c-v", mark = "") => `<msubsup class="${color}"><mi>v</mi><mi>${key}</mi><mo>${mark}</mo></msubsup>`;
       const mass = (key) => m.component("m", key, "c-enemy"), one = "<mn>1</mn>";
       const loss = m.paren(one + m.op("+") + e), closing = m.paren(v("A") + m.op("−") + v("B")), inverse = m.frac(one, mass("A")) + m.op("+") + m.frac(one, mass("B"));
@@ -74,34 +84,35 @@
         const k = solve(), ink = { size: 15, bold: true };
         const row = (y, title) => { g.line({ x: -4, y }, { x: 4, y }, "line", 1.5); g.text({ x: -4, y }, title, { anchor: "start", dy: -12, size: 13 }); };
         row(TOP, "before"); row(LOW, "after");
-        for (const [key, color] of [["A", "player"], ["B", "enemy"]]) {
-          const mass = state[`m${key}`], r = radius(mass) * g.unit, x = centerX(key), after = k[key], old = state[`v${key}`];
-          const moved = (key === "A" ? -1 : 1) * (radius(mass) + 0.25 * state.shown);
-          for (const [y, at] of [[TOP, x], [LOW, moved]]) {
+        const meet = contact(), KEYS = [["A", "player"], ["B", "enemy"]];
+        for (const [key, color] of KEYS) {
+          const mass = state[`m${key}`], r = radius(mass) * g.unit, x = centerX(key), old = state[`v${key}`];
+          for (const [y, at] of [[TOP, x], [LOW, meet[key]]]) {
             g.disc({ x: at, y }, color, { radius: r, soft: true, opacity: 0.4 + 0.6 * show.masses });
             g.text({ x: at, y }, key, { color, size: 16, italic: true, dy: r * 0.5 });
           }
           g.text({ x, y: TOP }, `m = ${format(mass)}`, { dx: (key === "A" ? -1 : 1) * r * 0.6, dy: r + 11, anchor: key === "A" ? "end" : "start", color, size: 13, opacity: show.masses });
           g.knob({ x, y: TOP + radius(mass) }, { color, opacity: show.masses });
-          const now = old + (after - old) * state.shown;
-          g.arrow({ x: moved, y: LOW }, { x: moved + now * SCALE, y: LOW }, "d", { width: 4, head: 12, opacity: show.after });
+        }
+        if (copy > 0.02) {
+          // They touch halfway through the time.
+          const now = (state.time - 0.5) * 2, late = now >= 0 && meet.until < Infinity;
+          for (const [key, color] of KEYS) {
+            const x = late ? meet[key] + k[key] * Math.min(1.6, meet.until) * now * SCALE
+              : centerX(key) + state[`v${key}`] * state.time * 2 * (meet.until < Infinity ? meet.until : 1.6) * SCALE;
+            g.disc({ x, y: late ? LOW : TOP }, color, { radius: radius(state[`m${key}`]) * g.unit, opacity: 0.85 * copy });
+          }
+        }
+        for (const [key] of KEYS) {
+          const mass = state[`m${key}`], x = centerX(key), old = state[`v${key}`], now = old + (k[key] - old) * state.shown;
+          g.arrow({ x: meet[key], y: LOW }, { x: meet[key] + now * SCALE, y: LOW }, "d", { width: 4, head: 12, opacity: show.after });
           // Numbers above the outer side of each ball
           const side = key === "A" ? -1 : 1, spot = (at, y) => [{ x: at + side * (radius(mass) + 0.12), y: y + 0.32 }, { anchor: side < 0 ? "end" : "start", ...ink }];
-          const [p, options] = spot(x, TOP), [q, more] = spot(moved, LOW);
+          const [p, options] = spot(x, TOP), [q, more] = spot(meet[key], LOW);
           g.text(p, format(old), { ...options, color: "v", opacity: show.before });
           g.text(q, format(now), { ...more, color: "d", opacity: show.after });
           g.arrow({ x, y: TOP }, tip(key), "v", { width: 4, head: 12, gap: 7, opacity: show.before });
           g.knob(tip(key), { color: "v", opacity: show.before });
-        }
-        if (copy > 0.02) {
-          const until = k.closing > 0 ? (centerX("B") - centerX("A") - radius(state.mA) - radius(state.mB)) / (k.closing * SCALE) : Infinity;
-          // Slow balls get more time, so that they always meet halfway through.
-          const now = until === Infinity ? state.time * 2 : state.time * 2 * until, late = now > until;
-          for (const [key, color] of [["A", "player"], ["B", "enemy"]]) {
-            const start = late ? (key === "A" ? -1 : 1) * (radius(state[`m${key}`]) + 0.25) : centerX(key);
-            const x = start + (late ? k[key] * Math.min(1.6, until) * (state.time - 0.5) * 2 : state[`v${key}`] * now) * SCALE;
-            g.disc({ x, y: late ? LOW : TOP }, color, { radius: radius(state[`m${key}`]) * g.unit, opacity: 0.75 * copy });
-          }
         }
         g.line({ x: TRACK.from, y: TRACK.y }, { x: TRACK.to, y: TRACK.y }, "line", 4, `stroke-linecap="round"`);
         g.line({ x: TRACK.from, y: TRACK.y }, { x: knobX(), y: TRACK.y }, "a", 4, `stroke-linecap="round" opacity="${show.e}"`);
