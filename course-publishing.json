@@ -118,7 +118,7 @@
         "paths": [
           "/visualizations/01_vector_decomposition.html"
         ],
-        "contains": "<canvas"
+        "contains": "diagram.js"
       },
       {
         "label": "search markup",
