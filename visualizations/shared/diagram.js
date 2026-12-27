@@ -248,7 +248,10 @@ const Diagram = (() => {
     const select = (key) => { pinned = !(pinned && key === current); current = key; sync(); };
     for (const el of buttons) {
       const key = el.dataset.term;
-      el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovered = key; sync(); } });
+      // Only a mouse that moves: after a reload it may just rest on a symbol.
+      el.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "mouse" && hovered !== key && (e.movementX || e.movementY)) { hovered = key; sync(); }
+      });
       el.addEventListener("pointerleave", () => { hovered = null; sync(); });
       el.addEventListener("click", () => select(key));
     }
