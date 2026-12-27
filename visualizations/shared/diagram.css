@@ -101,11 +101,11 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
   .explanation p { font-size: 14px; }
   .verdict { font-size: 15px; }
 }
-@media (max-width: 310px) { .verdict { font-size: 13.5px; } }
+@media (max-width: 310px) { .verdict { font-size: 13.5px; } .diagram .label { font-size: 16px; } }
 .explanation .together { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Little screen height: give the picture what there is. */
-[data-tight] [data-tight] .verdict { display: none; } /* the comparison sign above says the same */
+[data-tight] .verdict { display: none; } /* the comparison sign above says the same */
 [data-tight] .explanation { margin-top: 4px; padding: 0; border-bottom: 0; }
 [data-tight] .explanation .explained { min-height: 34px; }
 [data-tight] .explanation p { font-size: 13.5px; line-height: 1.35; }
