@@ -51,6 +51,7 @@
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
         draw,
         intro(t) { state.p = 0.7 * t; },
+        play: { length: 2500, set(t) { state.p = t; }, get: () => state.p },
       });
 
       function draw(g, show) {

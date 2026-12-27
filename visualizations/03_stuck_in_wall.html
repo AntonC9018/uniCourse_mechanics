@@ -17,31 +17,28 @@
   <script>
     (() => {
       const { math: m, clamp, format } = Diagram;
-      // Two copies of the same wall side by side. Every row is one frame.
-      const FRAMES = 6, R = 0.4, WALL = 3.3, WIDTH = 5, APART = 5.5, FROM = WALL - R - 0.5, SLOWEST = 0.4, FASTEST = 2.2;
-      const state = { v: 2, frames: FRAMES };
-      /** Position and velocity in every frame; `careful` turns the ball only when it moves into the wall. */
+      // The same ball twice, above and below. Each frame has two halves: the ball moves, then it is checked.
+      const FRAMES = 5, R = 0.4, WALL = 5, WIDTH = 7.4, FROM = WALL - R - 0.5, SLOWEST = 0.4, FASTEST = 2.2, MOVING = 0.5;
+      const state = { v: 2, time: FRAMES }; // time: in frames
+      /** Position and velocity after every frame; `careful` turns the ball only when it moves into the wall. */
       function run(careful) {
-        const frames = [{ x: FROM, v: state.v, turned: false }];
-        while (frames.length < FRAMES) {
-          let { x, v } = frames.at(-1);
-          x += v;
-          const turned = x + R > WALL && (!careful || v > 0);
-          if (turned) v = -v / 2;
-          frames.push({ x, v, turned });
+        const frames = [{ x: FROM, v: state.v, came: state.v, inWall: false, turned: false }];
+        while (frames.length <= FRAMES) {
+          const { x: from, v: came } = frames.at(-1), x = from + came, inWall = x + R > WALL, turned = inWall && (!careful || came > 0);
+          frames.push({ x, came, v: turned ? -came / 2 : came, inWall, turned });
         }
         return frames;
       }
-      const outAfter = (frames) => frames.findIndex(({ x }, i) => i > 0 && frames.slice(i).every((f) => f.x + R <= WALL));
+      const outAfter = (frames) => frames.findIndex((_, i) => i > 0 && frames.slice(i).every((f) => !f.inWall));
 
       const x = m.id("x", "c-player"), r = m.id("r", "c-player"), W = m.id("W", "c-a"), v = m.id("v", "c-v");
       const inWall = x + m.op("+") + r + m.op(">") + W, outward = v + m.op(">") + "<mn>0</mn>", turn = v + m.op("=") + m.op("−") + v + m.op("/") + "<mn>2</mn>";
       const TERMS = {
-        outward: { name: "Moving into the wall", parts: ["right"], formula: outward,
-          text: `The fix, used on the right: turn only if the ball still moves into the wall. On the way out, leave it alone.` },
-        inWall: { name: "In the wall", parts: ["left", "right"], formula: inWall,
-          text: `The ball reaches past ${m.render(W)}, where the wall starts. With this check alone, on the left, a slowed ball is turned back in every frame.` },
-        turn: { name: "Bounce", parts: ["left", "right"], formula: turn,
+        outward: { name: "Moving into the wall", parts: ["fixed"], formula: outward,
+          text: `The fix, used below: turn only if the ball still moves into the wall. On the way out, leave it alone.` },
+        inWall: { name: "In the wall", parts: ["always", "fixed"], formula: inWall,
+          text: `The ball reaches past ${m.render(W)}, where the wall starts. With this check alone, as above, a slowed ball is turned back in every frame.` },
+        turn: { name: "Bounce", parts: ["always", "fixed"], formula: turn,
           text: `The ball turns around and loses half its speed, so one step back may not be enough to get out.` },
       };
 
@@ -50,40 +47,47 @@
         formula: (term) => m.render("<mtext>if</mtext>") + term("inWall", inWall) + m.render("<mtext>and</mtext>") + term("outward", outward) + m.render(m.op(":")) + term("turn", turn),
         values: () => ({}),
         verdict() {
-          const left = outAfter(run(false)), right = outAfter(run(true));
-          return left < 0 ? `Left: stuck. Right: out in frame ${right}.` : `Both get out. Try a faster ball.`;
+          const always = outAfter(run(false)), fixed = outAfter(run(true));
+          return always < 0 ? `Above: stuck. Below: out in frame ${fixed}.` : `Both get out. Try a faster ball.`;
         },
         view(w, h) {
-          const across = APART + WIDTH, unit = Math.min((w - 28) / across, 62);
-          return { unit, down: true, ox: (w - across * unit) / 2 + 9, oy: 26 };
+          const unit = Math.min(w / WIDTH, (h / 2 - 26) / (2 * R + 0.2));
+          return { unit, down: true, ox: (w - WIDTH * unit) / 2, oy: 0 };
         },
         draw,
-        // Frame after frame
-        intro(t) { state.frames = Math.max(1, Math.ceil(t * FRAMES)); },
+        play: { steps: () => FRAMES, pace: 1300, set(t) { state.time = t * FRAMES; } },
       });
 
-      const rowHeight = (g) => (g.height - 30) / FRAMES / g.unit;
-      const tip = (g) => ({ x: FROM + state.v, y: rowHeight(g) / 2 });
+      const ease = (t) => t * t * (3 - 2 * t);
+      const laneY = (g, i) => ((i + 0.5) * g.height / 2 + 9) / g.unit;
+      const tip = (g) => ({ x: FROM + state.v, y: laneY(g, 0) });
       function draw(g, show) {
-        const row = rowHeight(g), radius = Math.min(R * g.unit, row * g.unit * 0.44);
-        for (let i = 0; i < FRAMES; i++) g.text({ x: 0, y: (i + 0.5) * row }, i, { dx: -8, size: 12 });
-        [[0, false, "left", "always turn"], [APART, true, "right", "with the fix"]].forEach(([left, careful, part, title]) => {
-          const opacity = show[part], frames = run(careful), at = (x, i) => ({ x: left + x, y: (i + 0.5) * row });
-          g.text({ x: left + WIDTH / 2, y: 0 }, title, { dy: -13, size: 14, color: "ink", opacity });
-          for (let i = 0; i < FRAMES; i += 2) g.box({ x: left, y: i * row }, { x: left + WIDTH, y: (i + 1) * row }, "ink", { fill: 0.05, opacity });
-          g.box({ x: left + WALL, y: 0 }, { x: left + WIDTH, y: FRAMES * row }, "a", { fill: 0.2, opacity });
-          g.line({ x: left + WALL, y: 0 }, { x: left + WALL, y: FRAMES * row }, "a", 3, `opacity="${opacity}"`);
-          frames.slice(0, state.frames).forEach(({ x, v }, i) => {
-            if (x < R) return; // it has left the picture
-            const stuck = x + R > WALL;
-            g.disc(at(x, i), stuck ? "enemy" : "player", { radius, opacity });
-            g.arrow(at(x, i), at(Math.max(x + v, 0.05), i), "v", { width: 3, head: 9, gap: i ? 0 : careful ? 0 : 6, opacity });
-          });
+        const radius = R * g.unit, tall = (g.height / 4 - 14) / g.unit;
+        const frame = Math.max(0, Math.ceil(state.time - 1e-6)), part = frame ? state.time - frame + 1 : 1, moving = part < MOVING;
+        [[false, "always", "always turn"], [true, "fixed", "with the fix"]].forEach(([careful, key, title], i) => {
+          const y = laneY(g, i), opacity = show[key], frames = run(careful), now = frames[frame], before = frames[Math.max(0, frame - 1)];
+          g.line({ x: 0, y }, { x: WIDTH, y }, "line", 1.5, `opacity="${opacity}"`);
+          g.box({ x: WALL, y: y - tall }, { x: WIDTH, y: y + tall }, "a", { fill: 0.2, opacity });
+          g.line({ x: WALL, y: y - tall }, { x: WALL, y: y + tall }, "a", 3, `opacity="${opacity}"`);
+          g.text({ x: 0, y: y - tall }, title, { dy: -9, anchor: "start", size: 14, color: "ink", opacity });
+          const status = !frame ? ["start", "dim"] : moving ? [`frame ${frame}: move`, "dim"]
+            : now.turned ? [`frame ${frame}: in the wall, turn`, "enemy"]
+            : now.inWall ? [`frame ${frame}: moving out, go on`, "player"] : [`frame ${frame}: not in the wall`, "player"];
+          g.text({ x: WIDTH, y: y - tall }, status[0], { dy: -9, anchor: "end", size: 13, color: status[1], bold: !moving && frame > 0, opacity });
+
+          // Where it has been
+          frames.slice(0, frame).forEach(({ x }) => g.disc({ x, y }, "dim", { radius, soft: true, opacity: 0.4 * opacity }));
+          const at = { x: moving ? before.x + (now.x - before.x) * ease(part / MOVING) : now.x, y };
+          g.disc(at, !moving && now.turned ? "enemy" : "player", { radius, opacity });
+          // The next step; it turns around right after the check.
+          const v = moving ? now.came : frame ? now.came + (now.v - now.came) * ease(Math.min(1, (part - MOVING) / 0.2)) : now.v;
+          g.arrow(at, { x: at.x + v, y }, "v", { width: 4, head: 11, opacity });
         });
-        g.knob(tip(g), { color: "v", opacity: show.left });
+        g.line({ x: FROM, y: laneY(g, 0) }, tip(g), "v", 2, `stroke-dasharray="3 4" opacity="${show.always}"`);
+        g.knob(tip(g), { color: "v", opacity: show.always });
       }
 
-      const speed = (v) => { state.frames = FRAMES; state.v = clamp(v, SLOWEST, FASTEST); };
+      const speed = (v) => { state.v = clamp(v, SLOWEST, FASTEST); };
       handle({
         name: "Speed", color: "v", suggest: true, min: SLOWEST, max: FASTEST, position: () => tip(figure),
         drag: (p) => speed(p.x - FROM), key: (x, y) => speed(state.v + (x || -y) * 0.1),

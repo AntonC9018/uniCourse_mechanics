@@ -20,7 +20,7 @@
       const { math: m, add, format, polar } = Diagram;
       const R = 0.62, LARGEST = 1.6;
       // angle: the direction from A to B; shown: how much of the new velocities is drawn
-      const state = { angle: 0.45, A: { x: 1.5, y: -0.3 }, B: { x: -0.6, y: 0.9 }, shown: 1 };
+      const state = { angle: 0.45, A: { x: 1.5, y: -0.3 }, B: { x: -0.6, y: 0.9 }, shown: 1, time: 1 };
       const center = (key) => polar(state.angle, key === "A" ? -R : R);
       function solve() {
         const n = polar(state.angle), dv = add(state.A, state.B, -1), closing = dv.x * n.x + dv.y * n.y, j = Math.max(0, closing);
@@ -46,16 +46,18 @@
         formula: (term, value) => `<span>${term("j", j)}${m.render(m.op("="))}${term("dv", difference)}${m.render(m.op("·"))}${term("n", n)}${m.render(m.op("="))}${value("j", { widest: "−0.00", color: "c-player" })}</span>
           <span>${term("after", nA)}${m.render(m.op("=") + vA + m.op("−") + j + n)}</span>`,
         values: () => ({ j: format(solve().closing) }),
-        verdict: () => solve().closing > 0.005 ? "Orange: before. Blue: after the collision." : "The balls move apart: no collision.",
+        verdict: () => solve().closing > 0.005 ? "Orange: before. Blue: after." : "Moving apart: no collision.",
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 6.4, h / 4.7) }),
         draw,
-        fades: { hit: () => solve().closing > 0.005 },
+        fades: { copy: () => state.time < 1, hit: () => solve().closing > 0.005 },
         // The push turns the old velocities into the new ones.
         intro(t) { state.shown = t; },
+        // Both balls fly in, collide in the middle of the time, and fly on.
+        play: { length: 3000, set(t) { state.shown = 1; state.time = t; } },
       });
 
       const tip = (key) => add(center(key), state[key]);
-      function draw(g, show, { hit }) {
+      function draw(g, show, { hit, copy }) {
         const k = solve(), radius = R * g.unit, far = polar(state.angle, 6);
         g.grid();
         g.line(add({ x: 0, y: 0 }, far, -1), far, "a", 1.5, `stroke-dasharray="4 6" opacity="${0.7 * show.n}"`);
@@ -74,6 +76,12 @@
           g.disc(center(key), key === "A" ? "player" : "enemy", { radius: 10, text: key });
           g.block(center(key), 11);
           g.block(tip(key), 9);
+        }
+        // Balls that move apart have never been closer, so they start from here.
+        const now = Math.max(k.j > 0 ? -1.4 : 0, (state.time - 0.5) * 2.8);
+        if (copy > 0.02) for (const [key, sign] of [["A", -1], ["B", 1]]) {
+          const at = add(center(key), now < 0 ? state[key] : add(state[key], k.n, sign * k.j), now);
+          g.disc(at, key === "A" ? "player" : "enemy", { radius, opacity: 0.75 * copy });
         }
         for (const [key, before, after, sign] of [["A", vA, nA, -1], ["B", vB, nB, 1]]) {
           const next = add(tip(key), k.n, sign * k.j);

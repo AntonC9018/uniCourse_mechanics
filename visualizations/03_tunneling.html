@@ -17,7 +17,7 @@
     (() => {
       const { math: m, clamp, format } = Diagram;
       const LENGTH = 9, R = 0.45, WALL = 5, THINNEST = 0.2, THICKEST = 1.4, SLOWEST = 0.7, FASTEST = 3, EDGE = R + 0.1;
-      // time: how many frames the moving copy has made
+      // time: the frame the moving copy is in
       const state = { x: 1, v: 2.6, thick: 0.3, time: Infinity };
       const reach = () => state.thick + 2 * R;
       function solve() {
@@ -51,7 +51,7 @@
         values: () => ({ v: format(state.v), sign: state.v < reach() ? "<" : "≥", t: format(state.thick), r: format(2 * R) }),
         verdict() {
           const { hit } = solve();
-          return hit >= 0 ? `Frame ${hit} touches the wall: hit noticed.` : "The ball jumps over the wall, unnoticed.";
+          return hit >= 0 ? `Frame ${hit} touches the wall: hit noticed.` : "It jumps over the wall, unnoticed.";
         },
         view(w, h) {
           const unit = Math.min((w - 4) / LENGTH, h / 3);
@@ -59,7 +59,8 @@
         },
         draw,
         fades: { copy: () => state.time !== Infinity },
-        intro(t) { state.time = t === 1 ? Infinity : t * 3; },
+        // It jumps from frame to frame, like the real one.
+        play: { steps: () => solve().frames.length - 1, set(t) { state.time = t === 1 ? Infinity : Math.ceil(t * (solve().frames.length - 1) - 1e-6); } },
       });
 
       function draw(g, show, { copy }) {
@@ -78,7 +79,7 @@
         g.knob({ x: state.x + state.v, y: 0 }, { color: "v", opacity: show.v });
         g.knob({ x: WALL + state.thick, y: tall - 0.25 }, { color: "a", opacity: show.wall });
         if (copy > 0.02 && state.time !== Infinity) {
-          const step = Math.min(Math.floor(state.time), frames.length - 1); // it jumps, like the real one
+          const step = Math.min(state.time, frames.length - 1);
           g.disc({ x: frames[step], y: 0 }, "player", { radius, opacity: copy });
         }
         g.label("v", v, [{ at: { x: state.x + Math.max(state.v / 2, R + 0.15), y: 0 }, toward: Math.PI / 2, gap: 6 }], { opacity: show.v });
@@ -86,10 +87,9 @@
       }
 
       /* Points */
-      const settle = (change) => (...args) => { state.time = Infinity; change(...args); };
-      const move = settle((x) => { state.x = clamp(x, EDGE, Math.min(WALL - R - 0.05, LENGTH - EDGE - state.v)); });
-      const speed = settle((v) => { state.v = clamp(v, SLOWEST, Math.min(FASTEST, LENGTH - EDGE - state.x)); });
-      const thicken = settle((t) => { state.thick = clamp(t, THINNEST, THICKEST); });
+      const move = (x) => { state.x = clamp(x, EDGE, Math.min(WALL - R - 0.05, LENGTH - EDGE - state.v)); };
+      const speed = (v) => { state.v = clamp(v, SLOWEST, Math.min(FASTEST, LENGTH - EDGE - state.x)); };
+      const thicken = (t) => { state.thick = clamp(t, THINNEST, THICKEST); };
       handle({
         name: "Ball", color: "player", min: 0, max: WALL, position: () => ({ x: state.x, y: 0 }),
         drag: (p) => move(p.x), key: (x) => move(state.x + x * 0.1),

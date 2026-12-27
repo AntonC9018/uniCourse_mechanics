@@ -38,6 +38,9 @@ Keep the asset links literal, because the site hashes them, and keep this script
 - The comment above `scene()` lists every option; `create()` has the drawing functions.
 - `drag`, `key` and `intro` only change the state. The builder redraws and stops the intro.
 - Call `start()` last: it draws the first frame, so everything `draw` uses must exist by then.
+- If something happens over time, add `play`: a play button, a time bar, and a button for one step if
+  there are `steps`. `03_wall_bounce.html` is smooth, `03_stuck_in_wall.html` goes in steps.
+- `shared/camera.js` is the picture that `02_world_to_screen.html` and `02_screen_to_world.html` share.
 - For a circle with a draggable radius, use `Diagram.radiusControl()`; `01_speed_cap.html` has one.
 - For a grid of cells, use `Diagram.board()`: y grows down, and `addToken()` adds things that sit in
   a cell. `02_grid_basics.html` has both.

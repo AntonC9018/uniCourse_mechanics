@@ -22,7 +22,7 @@
       // Head-on collision, so all velocities are numbers. Above: before, below: after.
       // SCALE: length of an arrow for a velocity of 1; GAP: from a ball to the middle, before the collision.
       const SCALE = 0.6, GAP = 0.75, LIGHTEST = 0.5, HEAVIEST = 3, FASTEST = 2, TOP = 1.15, LOW = -0.95, TRACK = { y: -2.05, from: -1, to: 1.6 };
-      const state = { mA: 2, mB: 0.8, vA: 1.4, vB: -0.5, e: 1, shown: 1 };
+      const state = { mA: 2, mB: 0.8, vA: 1.4, vB: -0.5, e: 1, shown: 1, time: 1 };
       const radius = (mass) => 0.42 * Math.sqrt(mass);
       const centerX = (key) => (key === "A" ? -1 : 1) * (radius(state[`m${key}`]) + GAP);
       function solve() {
@@ -62,12 +62,15 @@
         },
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 8.2, h / 4.9) }),
         draw,
+        fades: { copy: () => state.time < 1 },
         intro(t) { state.shown = t; },
+        // They fly in above, and apart below.
+        play: { length: 3200, set(t) { state.shown = 1; state.time = t; } },
       });
 
       const tip = (key) => ({ x: centerX(key) + state[`v${key}`] * SCALE, y: TOP });
       const knobX = () => TRACK.from + state.e * (TRACK.to - TRACK.from);
-      function draw(g, show) {
+      function draw(g, show, { copy }) {
         const k = solve(), ink = { size: 15, bold: true };
         const row = (y, title) => { g.line({ x: -4, y }, { x: 4, y }, "line", 1.5); g.text({ x: -4, y }, title, { anchor: "start", dy: -12, size: 13 }); };
         row(TOP, "before"); row(LOW, "after");
@@ -89,6 +92,16 @@
           g.text(q, format(now), { ...more, color: "d", opacity: show.after });
           g.arrow({ x, y: TOP }, tip(key), "v", { width: 4, head: 12, gap: 7, opacity: show.before });
           g.knob(tip(key), { color: "v", opacity: show.before });
+        }
+        if (copy > 0.02) {
+          const until = k.closing > 0 ? (centerX("B") - centerX("A") - radius(state.mA) - radius(state.mB)) / (k.closing * SCALE) : Infinity;
+          // Slow balls get more time, so that they always meet halfway through.
+          const now = until === Infinity ? state.time * 2 : state.time * 2 * until, late = now > until;
+          for (const [key, color] of [["A", "player"], ["B", "enemy"]]) {
+            const start = late ? (key === "A" ? -1 : 1) * (radius(state[`m${key}`]) + 0.25) : centerX(key);
+            const x = start + (late ? k[key] * Math.min(1.6, until) * (state.time - 0.5) * 2 : state[`v${key}`] * now) * SCALE;
+            g.disc({ x, y: late ? LOW : TOP }, color, { radius: radius(state[`m${key}`]) * g.unit, opacity: 0.75 * copy });
+          }
         }
         g.line({ x: TRACK.from, y: TRACK.y }, { x: TRACK.to, y: TRACK.y }, "line", 4, `stroke-linecap="round"`);
         g.line({ x: TRACK.from, y: TRACK.y }, { x: knobX(), y: TRACK.y }, "a", 4, `stroke-linecap="round" opacity="${show.e}"`);

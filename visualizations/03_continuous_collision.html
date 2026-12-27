@@ -54,7 +54,7 @@
         draw,
         fades: { hit: () => solve().hit, crosses: () => solve().crosses, copy: () => state.time < 1 },
         // A copy flies until it touches B.
-        intro(t) { state.time = t; },
+        play: { length: 2600, set(t) { state.time = t; } },
       });
 
       const tip = () => add(state.A, state.v);
@@ -103,13 +103,11 @@
       };
       const moveA = (p) => {
         const q = away(add(inside(add(inside(p), state.v)), state.v, -1), state.B);
-        state.time = 1;
         if (q) state.A = q;
       };
-      const moveB = (p) => { const q = away(inside(p), state.A); state.time = 1; if (q) state.B = q; };
+      const moveB = (p) => { const q = away(inside(p), state.A); if (q) state.B = q; };
       const aim = (p) => {
         const d = add(inside(p), state.A, -1), length = Math.hypot(d.x, d.y);
-        state.time = 1;
         if (length >= SHORTEST && length <= LONGEST) state.v = d;
       };
       const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;

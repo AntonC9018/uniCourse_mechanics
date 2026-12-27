@@ -270,7 +270,7 @@ const Diagram = (() => {
       if (!available || !shell.offsetHeight) return;
       const room = () => available - (shell.offsetHeight - host.offsetHeight) - 18; // 18: page padding, as in bridge.js
       root.toggleAttribute("data-tight", false);
-      if (room() < min * 1.15) root.toggleAttribute("data-tight", true);
+      if (room() < 190) root.toggleAttribute("data-tight", true);
       host.style.height = `${clamp(Math.floor(room()), min, max)}px`;
     };
     if (embedded) {
@@ -374,7 +374,7 @@ const Diagram = (() => {
 
   /** A demonstration that plays once when `host` comes into view: play(t) with t from 0 to 1. stop() ends it.
       It is over before the site's interaction hint starts, after 4 seconds. */
-  function intro(host, { delay = 500, length = 2600, play, wake }) {
+  function intro(host, { delay = 500, length = 2600, ease = smoothstep, play, wake }) {
     let time = Infinity;
     if (!reducedMotion) {
       const seen = new IntersectionObserver((entries) => {
@@ -389,8 +389,55 @@ const Diagram = (() => {
       step(dt) {
         if (!(time >= 0 && time < delay + length)) return false;
         time += dt;
-        play(smoothstep((time - delay) / length));
+        play(ease(clamp((time - delay) / length, 0, 1)));
         return true;
+      },
+    };
+  }
+
+  /** The row with a play button and a bar to drag through time; with `steps`, also a button for one step.
+      `play` is described at scene(); change(t) shows the moment t, from 0 to 1. */
+  function timeline(el, { play: { length = 3000, steps, pace = 700, get }, change, wake, onUse }) {
+    const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="currentColor"/></svg>`;
+    const PLAY = icon("M7 4.5v15l12-7.5z"), PAUSE = icon("M6.5 5h4v14h-4zM13.5 5h4v14h-4z");
+    el.innerHTML = `<button type="button" class="play"></button><input type="range" min="0" max="1" step="any" aria-label="Time">
+      ${steps ? `<button type="button" class="next" aria-label="One step">${icon("M5 4.5v15l10-7.5zM16 5h3v14h-3z")}</button>` : ""}`;
+    const button = el.querySelector(".play"), bar = el.querySelector("input");
+    let time = 1, goal = null; // goal: where the playing stops
+    const now = () => get?.() ?? time, count = () => Math.max(1, steps?.() ?? 1);
+    const show = (t) => { time = t; change(t); };
+    const run = (to) => { goal = to; sync(); wake(); };
+    let playing = null;
+    function sync() {
+      bar.value = now();
+      bar.style.setProperty("--part", now());
+      if (playing === (goal !== null)) return;
+      playing = goal !== null;
+      button.innerHTML = playing ? PAUSE : PLAY;
+      button.setAttribute("aria-label", playing ? "Pause" : "Play");
+    }
+    const use = (action) => () => { onUse(); action(); };
+    button.addEventListener("click", use(() => {
+      if (goal !== null) { goal = null; sync(); return; }
+      show(now() >= 0.999 ? 0 : now());
+      run(1);
+    }));
+    el.querySelector(".next")?.addEventListener("click", use(() => {
+      const n = count(), from = now() >= 0.999 ? 0 : now();
+      show(from);
+      run(Math.min(1, (Math.floor(from * n + 0.001) + 1) / n));
+    }));
+    bar.addEventListener("input", use(() => { goal = null; show(Number(bar.value)); }));
+    return {
+      sync, show,
+      /** Back to the finished picture, for when something else in it is changed. */
+      rest() { goal = null; if (!get) show(1); },
+      step(dt) {
+        if (goal === null) return false;
+        const t = Math.min(goal, now() + dt / (steps ? pace * count() : length));
+        if (t === goal) goal = null;
+        show(t);
+        return goal !== null;
       },
     };
   }
@@ -407,15 +454,19 @@ const Diagram = (() => {
       view, draw   see create(); draw(g, show, faded) gets the opacity of each part, and the values of `fades`
       fades        { key: (focus) -> boolean }: values that glide to 1 while true, else to 0; focus = highlighted term
       intro        (t) -> changes the state, for t from 0 to 1: a demonstration that plays once
+      play         { set, length, steps, pace, get }: adds a play button and a time bar, for scenes about something that happens over
+                   time. set(t) changes the state to the moment t; 1 is the finished picture, which any drag returns to.
+                   It takes `length` ms, or `pace` ms for each of steps() steps. get() -> t is for scenes where a
+                   point stands for the time. Without `intro`, it also plays once at the start
       Returns { figure, handle, start }: add the points with handle(), then call start(). */
-  function scene({ terms, formula, values, verdict, view, draw, fades = {}, intro: play }) {
+  function scene({ terms, formula, values, verdict, view, draw, fades = {}, intro: open, play }) {
     const shell = document.createElement("main");
     shell.className = "viz-shell";
     shell.innerHTML = `<div class="diagram"></div>
+      ${play ? `<div class="timeline"></div>` : ""}
       <div class="formula"></div>
       ${verdict ? `<p class="verdict"></p>` : ""}
-      <section class="explanation" aria-label="Explanation"></section>
-      <p class="hint">Drag any point. Tap any symbol for its explanation.</p>`;
+      <section class="explanation" aria-label="Explanation"></section>`;
     document.body.prepend(shell);
     const find = (selector) => shell.querySelector(selector);
     const host = find(".diagram"), formulaEl = find(".formula"), verdictEl = find(".verdict");
@@ -432,6 +483,7 @@ const Diagram = (() => {
     const figure = create(host, { view, draw: (g) => draw(g, explain.visibility, faded) });
     const wake = animator((dt) => {
       let moving = opening.step(dt);
+      moving = time?.step(dt) || moving;
       moving = explain.step(dt) || moving;
       for (const key in fades) {
         const target = fades[key](explain.focus()) ? 1 : 0;
@@ -442,18 +494,21 @@ const Diagram = (() => {
       return moving;
     });
     const explain = explainer({ terms, formula: formulaEl, explanation: find(".explanation"), wake });
-    const opening = intro(host, { wake, play(t) { play(t); update(); } });
-    fitScreen(host, { min: 150, max: 420 });
+    const time = play && timeline(find(".timeline"), { play, wake, onUse: () => opening.stop(), change(t) { play.set(t); update(); } });
+    const opening = open || !play ? intro(host, { wake, play(t) { open?.(t); update(); } })
+      : intro(host, { wake, play: time.show, length: 2900, ease: (t) => t });
+    fitScreen(host, { min: play ? 122 : 145, max: 420 });
 
     const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     function update() {
       const texts = values();
       for (const el of outputs) write(el, texts[el.dataset.value]);
       if (verdict) write(verdictEl, verdict());
+      time?.sync();
       figure.redraw();
       wake();
     }
-    const interact = (change) => (...args) => { opening.stop(); change(...args); update(); };
+    const interact = (change) => (...args) => { opening.stop(); time?.rest(); change(...args); update(); };
 
     return {
       figure,

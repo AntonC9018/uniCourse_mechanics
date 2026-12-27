@@ -56,7 +56,7 @@ async function exercise({ drags, height, motion }) {
   /** Boxes of everything that must stay where it is. */
   const layout = () => {
     const base = shell.getBoundingClientRect(), boxes = new Map();
-    for (const el of all(".diagram, .formula, .formula .term, .formula .value, .formula .column, .formula > *, .verdict, .explanation")) {
+    for (const el of all(".diagram, .timeline, .timeline > *, .formula, .formula .term, .formula .value, .formula .column, .formula > *, .verdict, .explanation")) {
       const r = el.getBoundingClientRect();
       boxes.set(el, [r.x - base.x, r.y - base.y, r.width, r.height]);
     }
@@ -98,7 +98,7 @@ async function exercise({ drags, height, motion }) {
     while (still < 20 && performance.now() - from < 6000) {
       await frame();
       const now = find(".diagram svg").innerHTML;
-      still = now === last && performance.now() - from > 900 ? still + 1 : 0;
+      still = now === last && performance.now() - from > 900 && Number(find(".timeline input")?.value ?? 1) > 0.69 ? still + 1 : 0;
       last = now;
       check("the opening");
     }
@@ -129,9 +129,28 @@ async function exercise({ drags, height, motion }) {
       }
       send("pointerup", toX, toY);
     }
+    const play = find(".timeline .play");
+    if (play) {
+      const bar = find(".timeline input");
+      play.click();
+      const from = Number(bar.value);
+      for (let i = 0; i < 30; i++) { await frame(); check("pressing play"); }
+      if (Number(bar.value) === from) report("the play button does nothing");
+      if (play.ariaLabel === "Pause") play.click();
+      const paused = bar.value;
+      await wait(100);
+      if (bar.value !== paused) report("it doesn't pause");
+    }
     return { problems, states, crowded };
   }
 
+  const bar = find(".timeline input"), next = find(".timeline .next");
+  const scrub = async () => {
+    for (let i = 0; i <= 40; i++) { bar.value = i / 40; bar.dispatchEvent(new Event("input")); check("dragging the time"); }
+    await frame();
+  };
+  if (bar) await scrub();
+  next?.click();
   for (const el of all(".formula .term, .explanation .step")) { el.click(); await frame(); check("a tap on a symbol"); }
   document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 
@@ -150,6 +169,7 @@ async function exercise({ drags, height, motion }) {
     }
     await frame();
     check(`letting go of "${el.ariaLabel}"`);
+    if (bar && round % 10 === 0) await scrub();
   }
   return { problems, states, crowded };
 }

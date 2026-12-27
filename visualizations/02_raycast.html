@@ -29,10 +29,10 @@
         return { x: Math.round(p.x), y: Math.round(p.y) };
       }
       /** Goes from cell to cell until there is a wall or the grid ends. */
-      function cast() {
+      function cast(limit = state.shown) {
         const dir = direction(), from = grid.cell(start.point), path = [];
         let hit = false;
-        for (let k = 1; k <= state.shown && !hit; k++) {
+        for (let k = 1; k <= limit && !hit; k++) {
           const next = add(from, dir, k);
           if (!grid.has(next)) return { dir, from, path, hit, left: true };
           path.push(next);
@@ -63,12 +63,13 @@
         },
         verdict() {
           const { path, hit } = cast();
+          if (path.length < cast(9).path.length) return "Nothing yet: one more step.";
           return hit ? `Found an object after ${path.length} ${path.length === 1 ? "step" : "steps"}.` : "Nothing found: these cells are empty.";
         },
         view: grid.view,
         draw,
         // The ray checks one cell after another.
-        intro(t) { state.shown = t === 1 ? 9 : Math.floor(t * 6); },
+        play: { steps: () => cast(9).path.length, set(t) { state.shown = t === 1 ? 9 : Math.ceil(t * cast(9).path.length - 1e-6); } },
       });
 
       function draw(g, show) {

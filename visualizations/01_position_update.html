@@ -20,8 +20,8 @@
       const LARGEST = 3, SHORTEST = 0.7, FAR = 4, LATER = 3; // LATER: updates shown
       const ZERO = { x: 0, y: 0 };
 
-      // walk: how far the character is into the update, from 0 (at P) to 1 (at the new position)
-      const state = { P: { x: 1, y: 0.5 }, v: { x: 1.5, y: 0.75 }, walk: 1 };
+      // walk: how many updates the moving copy has made
+      const state = { P: { x: 1, y: 0.5 }, v: { x: 1.5, y: 0.75 }, walk: LATER };
       const after = (updates) => add(state.P, state.v, updates);
 
       const P = m.id("P", "c-player"), v = m.vector("v", "c-v"), next = `<msub class="c-d"><mi>P</mi><mtext>new</mtext></msub>`;
@@ -49,9 +49,12 @@
         // Most of the room is for movement up and right.
         view: (w, h) => ({ ox: w * 0.18, oy: h * 0.76, unit: Math.min(w / 7.6, h / 4.8) }),
         draw,
-        fades: { copy: () => state.walk < 1, legs: (focus) => focus === "P", sums: (focus) => focus === "plus" },
-        // The character makes one update.
-        intro(t) { state.walk = t; },
+        fades: { copy: () => state.walk < LATER, legs: (focus) => focus === "P", sums: (focus) => focus === "plus" },
+        // One update after another, with a stop after each.
+        play: {
+          steps: () => LATER, pace: 900,
+          set(t) { const done = Math.floor(t * LATER), part = Math.min(1, (t * LATER - done) / 0.7); state.walk = done + part * part * (3 - 2 * part); },
+        },
       });
 
       function draw(g, show, { copy, legs, sums }) {
@@ -86,13 +89,11 @@
         // The new position has to stay in the figure too.
         const keep = (q) => figure.keepInside(q, { margin: PLAYER_RADIUS + 6, clearance: 0 });
         const q = add(keep(add(keep(p), state.v)), state.v, -1);
-        state.walk = 1;
         state.P = { x: clamp(q.x, -FAR, FAR), y: clamp(q.y, -FAR, FAR) };
       };
       const moveTip = (p) => {
         const q = add(figure.keepInside(p, { margin: PLAYER_RADIUS + 6, clearance: 0 }), state.P, -1);
         const v = { x: clamp(q.x, -LARGEST, LARGEST), y: clamp(q.y, -LARGEST, LARGEST) };
-        state.walk = 1;
         if (Math.hypot(v.x, v.y) >= SHORTEST) state.v = v;
       };
       handle({

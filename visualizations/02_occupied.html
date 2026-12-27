@@ -24,8 +24,8 @@
       const cell = () => grid.cell(state.point);
       function solve() {
         const c = cell(), found = OBJECTS.findIndex(({ at }) => at.x === c.x && at.y === c.y);
-        const checks = Math.min(found < 0 ? OBJECTS.length : found + 1, Math.max(1, Math.ceil(state.walk)));
-        return { checks, hit: found >= 0 && checks === found + 1 };
+        const needed = found < 0 ? OBJECTS.length : found + 1, checks = Math.min(needed, Math.max(1, state.walk));
+        return { checks, needed, hit: found >= 0 && checks === found + 1 };
       }
 
       const position = `<mtext>position</mtext>`, name = `<mtext class="c-d">cell</mtext>`;
@@ -55,7 +55,7 @@
         draw,
         fades: { hit: () => solve().hit },
         // The list is searched from the start.
-        intro(t) { state.walk = OBJECTS.length * t; },
+        play: { steps: () => solve().needed, set(t) { state.walk = Math.ceil(t * solve().needed - 1e-6); } },
       });
 
       function draw(g, show, { hit }) {

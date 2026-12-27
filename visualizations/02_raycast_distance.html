@@ -25,8 +25,8 @@
       const max = () => Math.round(clamp(state.limit, 1, most()));
       function cast() {
         const from = grid.cell(start.point), stop = grid.cell(wall.point), away = stop.y === from.y ? stop.x - from.x : 0;
-        const needed = away > 0 ? away : Infinity, steps = Math.min(needed, max(), Math.max(1, state.shown));
-        return { from, steps, hit: steps === needed, blocked: needed };
+        const needed = away > 0 ? away : Infinity, whole = Math.min(needed, max()), steps = Math.min(whole, state.shown);
+        return { from, steps, whole, hit: steps === needed };
       }
 
       const distance = `<mtext class="c-v">distance</mtext>`, limit = `<mtext class="c-a">max</mtext>`;
@@ -53,7 +53,7 @@
         },
         view: grid.view,
         draw,
-        intro(t) { state.shown = t === 1 ? COLUMNS : Math.ceil(t * 4); },
+        play: { steps: () => cast().whole, set(t) { state.shown = t === 1 ? COLUMNS : Math.ceil(t * cast().whole - 1e-6); } },
       });
 
       const limitPoint = () => ({ x: grid.cell(start.point).x + 1 + clamp(state.limit, 1, most()), y: 0 });

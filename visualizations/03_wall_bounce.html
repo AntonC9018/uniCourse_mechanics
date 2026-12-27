@@ -58,7 +58,7 @@
         draw,
         fades: { copy: () => state.time < 1 },
         // A copy of the ball flies to the wall and back.
-        intro(t) { state.time = t; },
+        play: { length: 2600, set(t) { state.time = t; } },
       });
 
       function draw(g, show, { copy }) {
@@ -94,12 +94,10 @@
       const move = (p) => {
         // The end of the arrow has to stay in the room too.
         const q = add(fit(add(fit(p, R), state.v), 0.15), state.v, -1);
-        state.time = 1;
         state.p = fit(q, R);
       };
       const aim = (p) => {
         const q = add(fit(p, 0.15), state.p, -1), length = Math.hypot(q.x, q.y);
-        state.time = 1;
         if (length >= SHORTEST) state.v = add({ x: 0, y: 0 }, q, Math.min(1, LARGEST / length));
       };
       handle({
