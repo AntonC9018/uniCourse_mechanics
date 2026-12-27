@@ -31,7 +31,7 @@ const Diagram = (() => {
     svg.setAttribute("aria-hidden", "true");
     host.append(svg);
     const labels = new Map(), handles = [];
-    let markup = "", used = new Set();
+    let markup = "", used = new Set(), taken = [];
 
     const g = {
       width: 0, height: 0, ox: 0, oy: 0, unit: 1,
@@ -56,8 +56,14 @@ const Diagram = (() => {
         const p = (a) => `${g.ox + Math.cos(a) * radius} ${g.oy - Math.sin(a) * radius}`;
         return `M${p(from)}A${radius} ${radius} 0 ${Math.abs(to - from) > Math.PI ? 1 : 0} ${to > from ? 0 : 1} ${p(to)}`;
       },
-      /** Centers a label on `at`, kept inside the figure. */
-      label(key, markupText, at, { opacity = 1, color = "" } = {}) {
+      /** Reserves a disc that labels must stay off. */
+      block(at, radius) {
+        const p = g.toPixel(at);
+        taken.push({ x: p.x, y: p.y, w: radius, h: radius });
+      },
+      /** Puts a label at the first free place, or the least crowded one. A place is a world point `at`;
+          with `toward`, the label sits next to that point in that direction, `gap` pixels clear of it. */
+      label(key, markupText, places, { opacity = 1, color = "" } = {}) {
         let el = labels.get(key);
         if (!el) {
           el = document.createElement("div");
@@ -67,9 +73,25 @@ const Diagram = (() => {
           host.insertBefore(el, handles[0]?.el ?? null);
         }
         used.add(key);
-        const p = g.toPixel(at), w = el.offsetWidth / 2 + 2, h = el.offsetHeight / 2 + 2;
+        const w = el.offsetWidth / 2 + 1, h = el.offsetHeight / 2 + 1;
+        let best = null;
+        for (const { at, toward, gap = 0 } of places) {
+          const p = g.toPixel(at);
+          if (toward !== undefined) {
+            const ux = Math.cos(toward), uy = -Math.sin(toward);
+            const reach = gap + Math.min(w / Math.max(Math.abs(ux), 1e-6), h / Math.max(Math.abs(uy), 1e-6));
+            p.x += ux * reach; p.y += uy * reach;
+          }
+          const box = { x: clamp(p.x, w, g.width - w), y: clamp(p.y, h, g.height - h), w, h };
+          const overlap = taken.reduce((sum, o) => sum +
+            Math.max(0, Math.min(box.x + w, o.x + o.w) - Math.max(box.x - w, o.x - o.w)) *
+            Math.max(0, Math.min(box.y + h, o.y + o.h) - Math.max(box.y - h, o.y - o.h)), 0);
+          if (!best || overlap < best.overlap) best = { ...box, overlap };
+          if (overlap === 0) break;
+        }
+        taken.push(best);
         el.style.opacity = opacity;
-        el.style.transform = `translate(${clamp(p.x, w, g.width - w)}px, ${clamp(p.y, h, g.height - h)}px) translate(-50%, -50%)`;
+        el.style.transform = `translate(${best.x}px, ${best.y}px) translate(-50%, -50%)`;
       },
       /** position() -> world point; drag(point); key(dx, dy) for arrow keys; describe() -> {value, text} */
       handle({ name, color, min, max, position, drag, key, describe }) {
@@ -120,7 +142,7 @@ const Diagram = (() => {
         g.width = host.clientWidth; g.height = host.clientHeight;
         if (!g.width) return; // inside a closed <details>
         Object.assign(g, view(g.width, g.height));
-        markup = ""; used = new Set();
+        markup = ""; used = new Set(); taken = [];
         draw(g);
         svg.innerHTML = markup;
         for (const [key, el] of labels) if (!used.has(key)) el.style.opacity = 0;

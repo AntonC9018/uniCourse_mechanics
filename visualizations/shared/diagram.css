@@ -1,12 +1,12 @@
 /* Look of the directly manipulated diagrams: one figure, one formula, no control panel. */
 :root {
   --bg: #17181c; --ink: #eceef2; --dim: #a0a7b4; --line: #3b404b;
-  --enemy: #f0716d; --player: #6cc887; --d: #74b0ff; --v: #f5b549; --a: #cf9af5; --gold: #ffce3a;
+  --enemy: #f0716d; --player: #6cc887; --d: #74b0ff; --v: #ffb52e; --a: #cf9af5; --sight: #c9d3e6;
   --on-player: #10301b;
 }
 :root[data-theme="light"] {
   --bg: #ffffff; --ink: #1c222d; --dim: #5a6372; --line: #ccd2dc;
-  --enemy: #d64545; --player: #2b8a4b; --d: #1f68c9; --v: #b36200; --a: #8a35b8; --gold: #f0b400;
+  --enemy: #d64545; --player: #2b8a4b; --d: #1f68c9; --v: #c25e00; --a: #8a35b8; --sight: #5f7190;
   --on-player: #ffffff;
 }
 * { box-sizing: border-box; }
@@ -19,10 +19,11 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; }
 :focus-visible { outline: 2px solid var(--d); outline-offset: 2px; }
 
-.diagram { position: relative; height: clamp(300px, 90vw, 370px); overflow: hidden; user-select: none; -webkit-user-select: none; }
+.diagram { position: relative; height: clamp(240px, 70vw, 330px); overflow: hidden; user-select: none; -webkit-user-select: none; }
 .diagram svg { display: block; width: 100%; height: 100%; }
 .diagram .label { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap;
-  font-size: 19px; line-height: 1; }
+  font-size: 19px; line-height: 1;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 5px var(--bg); }
 .diagram .handle { position: absolute; left: -19px; top: -19px; width: 38px; height: 38px; padding: 0; border: 0;
   border-radius: 50%; background: none; cursor: grab; touch-action: none; }
 .diagram .handle::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone);
@@ -40,16 +41,26 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
 .formula .fraction { display: grid; justify-items: center; }
 .formula .fraction > :first-child { border-bottom: 1.5px solid currentColor; }
 .term { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 2px 5px;
-  line-height: 1.15; cursor: help; transition: background .15s; }
-.term:hover, .term[aria-pressed="true"] { background: color-mix(in srgb, currentColor 16%, transparent); }
-.verdict { margin: 10px auto 0; text-align: center; text-wrap: balance; min-height: 1.5em; }
-.hint { margin: 2px auto 0; text-align: center; text-wrap: balance; color: var(--dim); font-size: 14px; }
-.explanations { margin-top: 18px; }
-.explanation { display: grid; grid-template-columns: 11em 1fr; gap: 4px 18px; align-items: center; width: 100%;
-  font: inherit; font-size: 15px; color: inherit; text-align: left; background: none; border: 0;
-  border-top: 1px solid var(--line); padding: 10px 8px; cursor: help; transition: background .15s; }
-.explanation > :first-child { font-size: 18px; }
-.explanation:hover, .explanation[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-@media (max-width: 480px) { .explanation { grid-template-columns: 1fr; } .formula { font-size: 20px; gap: 7px; } .formula .value { font-size: 16px; }
-  .verdict { min-height: 3em; } }
+  line-height: 1.15; cursor: pointer; transition: background .15s; }
+.term:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.term.shown { background: color-mix(in srgb, currentColor 16%, transparent); }
+.term[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); }
+.verdict { margin: 6px 0 0; text-align: center; }
+.hint { margin: 8px 0 0; text-align: center; color: var(--dim); font-size: 13px; }
+.explanation { display: grid; grid-template-columns: 44px minmax(0, 32em) 44px; justify-content: center; align-items: center;
+  margin-top: 10px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.explanation .step { height: 100%; min-height: 44px; font: inherit; font-size: 28px; color: var(--dim); background: none;
+  border: 0; border-radius: 8px; cursor: pointer; }
+.explanation .step:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.explanation .stack { display: grid; }
+.explanation .stack > * { grid-area: 1 / 1; visibility: hidden; text-align: center; text-wrap: balance; }
+.explanation .stack > .shown { visibility: visible; }
+.explanation .explained { font-size: 19px; min-height: 44px; display: grid; place-items: center; }
+.explanation p { margin: 2px 0 0; font-size: 15px; line-height: 1.45; }
+@media (max-width: 480px) {
+  .viz-standalone-title { font-size: 15px; } .viz-btn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
+  .formula { font-size: 20px; gap: 4px; } .formula .symbols { min-height: 54px; } .formula .value { font-size: 15px; }
+  .explanation { grid-template-columns: 34px minmax(0, 1fr) 34px; margin-top: 6px; padding: 4px 0; }
+  .explanation p { font-size: 14px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

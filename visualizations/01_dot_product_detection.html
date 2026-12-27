@@ -11,8 +11,8 @@
     <div class="diagram" id="figure"></div>
     <div class="formula" id="formula"></div>
     <p class="verdict" id="verdict"></p>
-    <p class="hint">Drag any of the points. Hover or tap a formula to find it in the picture.</p>
-    <div class="explanations" id="explanations"></div>
+    <section class="explanation" id="explanation" aria-label="Explanation"></section>
+    <p class="hint">Drag any point. Tap any symbol for its explanation.</p>
   </main>
   <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
@@ -27,76 +27,95 @@
       // The enemy is the origin.
       const state = { look: 0, half: 40 * DEG, player: polar(58 * DEG, 1.3) };
 
+      // Side of d that v is on. It only flips clear of zero, so labels don't flicker when the arrows line up.
+      let labelSide = 1;
       function solve() {
         const distance = Math.hypot(state.player.x, state.player.y);
         const angle = Math.atan2(state.player.y, state.player.x);
         const alpha = wrapAngle(angle - state.look);
+        if (Math.abs(alpha) > 3 * DEG) labelSide = Math.sign(alpha);
         const cos = Math.cos(alpha), limit = Math.cos(state.half);
-        return { distance, angle, alpha, side: alpha < 0 ? -1 : 1, cos, limit, seen: cos >= limit };
+        return { distance, angle, alpha, side: labelSide, cos, limit, seen: cos >= limit };
       }
 
       const d = m.unitVector("d", "c-d"), v = m.vector("v", "c-v"), lengthV = m.length(v, "c-v");
       const cosAlpha = m.cos(m.id("α"), "c-a");
       const cosLimit = m.cos(m.paren(m.id("β") + m.op("/") + "<mn>2</mn>"));
 
-      /* Every formula points at its part of the picture. */
-      const TERMS = {
-        d: { name: "Look direction d", parts: ["d"] },
-        v: { name: "Vector v from the enemy to the player", parts: ["v"] },
-        lengthV: { name: "Length of v", parts: ["v"] },
-        dot: { parts: ["d", "v", "alpha"] },
-        divide: { parts: ["unit", "alpha", "shadow"] },
-        cosAlpha: { name: "Cosine of alpha", parts: ["alpha", "shadow"] },
-        cosLimit: { name: "Cosine of half of beta", parts: ["limit"] },
-        compare: { parts: ["shadow", "limit"] },
-      };
       const component = (x, axis, color) => `<msub class="${color}"><mi>${x}</mi><mi>${axis}</mi></msub>`;
       const product = (axis) => component("d", axis, "c-d") + component("v", axis, "c-v");
-      const dot = d + m.op("·") + v, halfBeta = m.id("β") + m.op("/") + "<mn>2</mn>";
+      const dot = d + m.op("·") + v, halfBeta = m.id("β") + m.op("/") + "<mn>2</mn>", alpha = m.id("α", "c-a");
       const inline = (x) => m.render(x);
-      const EXPLANATIONS = [
-        ["d", d, `Where the enemy looks. The hat means its length is 1.`],
-        ["v", v + m.op("=") + m.id("P", "c-player") + m.op("−") + m.id("E", "c-enemy"),
-          `The arrow from the enemy to the player. Its length ${inline(lengthV)} is the distance between them.`],
-        ["dot", dot + m.op("=") + product("x") + m.op("+") + product("y"),
-          `How the code computes the dot product. It also equals ${inline(m.length(d, "c-d") + lengthV + cosAlpha)}, where ${inline(m.id("α", "c-a"))} is the angle between the two arrows.`],
-        ["divide", m.frac(dot, lengthV) + m.op("=") + cosAlpha,
-          `${inline(m.length(d, "c-d"))} is 1, so dividing by ${inline(lengthV)} leaves only the cosine. In the picture, this shrinks ${inline(v)} to length 1; the cosine is its shadow on ${inline(d)}.`],
-        ["cosLimit", cosLimit,
-          `The enemy sees an angle ${inline(m.id("β"))} in total, so each edge is ${inline(halfBeta)} away from ${inline(d)}. The shadow of an edge ends at the straight line.`],
-        ["compare", cosAlpha + m.op("≥") + cosLimit,
-          `The player is in view when ${inline(m.id("α", "c-a") + m.op("≤") + halfBeta)}. The cosine shrinks as the angle grows, so the sign flips.`],
-      ];
+      /* One entry per symbol of the formula, in reading order. `parts` is what it highlights in the picture. */
+      const TERMS = {
+        d: { name: "Look direction d", parts: ["d"], formula: m.length(d, "c-d") + m.op("=") + "<mn>1</mn>",
+          text: `${inline(d)} is where the enemy looks. The hat means its length is 1.` },
+        v: { name: "Vector v", parts: ["v"], formula: v + m.op("=") + m.id("P", "c-player") + m.op("−") + m.id("E", "c-enemy"),
+          text: `Subtract the positions to get the arrow from the enemy to the player.` },
+        dot: { name: "Dot product", parts: ["d", "v", "alpha"], formula: dot + m.op("=") + product("x") + m.op("+") + product("y"),
+          text: `This is how you compute it. It also equals ${inline(m.length(d, "c-d") + lengthV + cosAlpha)}, where ${inline(alpha)} is the angle between the arrows.` },
+        lengthV: { name: "Length of v", parts: ["v"],
+          formula: lengthV + m.op("=") + `<msqrt><msubsup class="c-v"><mi>v</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup class="c-v"><mi>v</mi><mi>y</mi><mn>2</mn></msubsup></msqrt>`,
+          text: `The distance to the player, by the Pythagorean theorem.` },
+        divide: { name: "Equals", parts: ["unit", "alpha", "shadow"], formula: m.frac(dot, lengthV) + m.op("=") + cosAlpha,
+          text: `${inline(m.length(d, "c-d"))} is 1, so dividing by ${inline(lengthV)} leaves only the cosine.` },
+        cosAlpha: { name: "Cosine of alpha", parts: ["unit", "alpha", "shadow"], formula: cosAlpha,
+          text: `Shrink ${inline(v)} to length 1. The cosine is the length of its shadow on ${inline(d)}.` },
+        compare: { name: "Comparison", parts: ["shadow", "limit"], formula: cosAlpha + m.op("≥") + cosLimit,
+          text: `In view means ${inline(alpha + m.op("≤") + halfBeta)}. A bigger angle has a smaller cosine, so the sign flips.` },
+        cosLimit: { name: "Cosine of half of beta", parts: ["limit"], formula: cosLimit,
+          text: `The enemy sees ${inline(m.id("β"))} in total, so ${inline(halfBeta)} to each side. The line marks the cosine at the edge.` },
+      };
+      const TERM_KEYS = Object.keys(TERMS);
       const PARTS = ["d", "v", "unit", "alpha", "shadow", "limit"];
       const term = (key, x) => `<button type="button" class="term" data-term="${key}" aria-pressed="false" aria-label="${TERMS[key].name}">${m.render(x)}</button>`;
       const side = (symbols, id) => `<div class="side"><div class="symbols">${symbols}</div><div class="value" id="${id}"></div></div>`;
       const formula = document.getElementById("formula"), verdict = document.getElementById("verdict");
       formula.innerHTML =
-        side(`<div class="fraction"><div>${term("d", d)}·${term("v", v)}</div>${term("lengthV", lengthV)}</div>`, "fractionValue") +
-        `<span>=</span>` + side(term("cosAlpha", cosAlpha), "cosValue") +
-        `<span id="comparison" style="width: 1em; text-align: center"></span>` + side(term("cosLimit", cosLimit), "limitValue");
+        side(`<div class="fraction"><div>${term("d", d)}${term("dot", m.op("·"))}${term("v", v)}</div>${term("lengthV", lengthV)}</div>`, "fractionValue") +
+        term("divide", m.op("=")) + side(term("cosAlpha", cosAlpha), "cosValue") +
+        term("compare", `<mo id="comparison">≥</mo>`) + side(term("cosLimit", cosLimit), "limitValue");
       const out = Object.fromEntries(["fractionValue", "cosValue", "limitValue", "comparison"].map((id) => [id, document.getElementById(id)]));
       out.cosValue.classList.add("c-a");
 
-      document.getElementById("explanations").innerHTML = EXPLANATIONS.map(([key, symbols, text]) =>
-        `<button type="button" class="explanation" data-term="${key}" aria-pressed="false"><span>${m.render(symbols)}</span><span>${text}</span></button>`).join("");
-      const termButtons = document.querySelectorAll("[data-term]");
+      // All explanations share one grid cell, so its height never changes.
+      const explanation = document.getElementById("explanation");
+      explanation.innerHTML = `<button type="button" class="step" aria-label="Previous explanation">‹</button>
+        <div class="stack" aria-live="polite">${TERM_KEYS.map((key) => `<div data-explains="${key}">
+          <div class="explained">${m.render(TERMS[key].formula)}</div><p>${TERMS[key].text}</p></div>`).join("")}</div>
+        <button type="button" class="step" aria-label="Next explanation">›</button>`;
+      const termButtons = formula.querySelectorAll("[data-term]");
 
-      let hovered = null, pinned = null;
+      let current = "d";   // explanation on show
+      let hovered = null;  // term under the mouse
+      let pinned = false;  // whether `current` is highlighted in the picture
       const visibility = Object.fromEntries(PARTS.map((p) => [p, 1]));
       let glow = 0; // 0 = not seen, 1 = seen
 
-      for (const el of termButtons) {
-        const key = el.dataset.term;
-        el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovered = key; wake(); } });
-        el.addEventListener("pointerleave", () => { hovered = null; wake(); });
-        el.addEventListener("click", () => { pinned = pinned === key ? null : key; syncPinned(); });
-      }
-      document.addEventListener("pointerdown", (e) => { if (pinned && !e.target.closest("[data-term], .handle")) { pinned = null; syncPinned(); } });
-      function syncPinned() {
-        for (const el of termButtons) el.setAttribute("aria-pressed", el.dataset.term === pinned);
+      function syncTerms() {
+        const shown = hovered ?? current;
+        for (const el of explanation.querySelectorAll("[data-explains]")) el.classList.toggle("shown", el.dataset.explains === shown);
+        for (const el of termButtons) {
+          el.classList.toggle("shown", el.dataset.term === shown);
+          el.setAttribute("aria-pressed", pinned && el.dataset.term === current);
+        }
         wake();
       }
+      const select = (key) => { pinned = !(pinned && key === current); current = key; syncTerms(); };
+      for (const el of termButtons) {
+        const key = el.dataset.term;
+        el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { hovered = key; syncTerms(); } });
+        el.addEventListener("pointerleave", () => { hovered = null; syncTerms(); });
+        el.addEventListener("click", () => select(key));
+      }
+      explanation.querySelectorAll(".step").forEach((el, i) => el.addEventListener("click", () => {
+        const n = TERM_KEYS.length, next = TERM_KEYS.indexOf(current) + (i ? 1 : -1);
+        pinned = false;
+        select(TERM_KEYS[(next + n) % n]);
+      }));
+      document.addEventListener("pointerdown", (e) => {
+        if (pinned && !e.target.closest("[data-term], .handle, .explanation")) { pinned = false; syncTerms(); }
+      });
 
       /* Picture */
       const figure = Diagram.create(document.getElementById("figure"), {
@@ -109,37 +128,35 @@
         const c = Math.cos(state.look), s = Math.sin(state.look);
         // Coordinates along and across the look direction; `out` points away from v.
         const local = (along, across) => ({ x: along * c - across * s, y: along * s + across * c });
-        const out = -k.side, beside = (r, offset) => { // a point r along v, offset pixels to its outer side
-          const n = polar(k.angle + k.side * Math.PI / 2, offset * px), p = polar(k.angle, r);
-          return { x: p.x + n.x, y: p.y + n.y };
-        };
+        const out = -k.side;
         const foot = local(k.cos, 0), tip = polar(k.angle), nose = polar(state.look);
         const from = state.look - state.half, to = state.look + state.half, halfChord = Math.sin(state.half);
 
         // View cone, fading out before the figure's edge
         g.add(`<radialGradient id="cone" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1"
             gradientTransform="translate(${g.ox} ${g.oy}) scale(${g.width - g.ox} ${g.oy})">
-            <stop stop-color="var(--gold)" stop-opacity="${0.2 + 0.25 * glow}"/>
-            <stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></radialGradient>
+            <stop stop-color="var(--sight)" stop-opacity="${0.16 + 0.16 * glow}"/>
+            <stop offset="1" stop-color="var(--sight)" stop-opacity="0"/></radialGradient>
           <path d="${g.arcPath(from, to, g.width * 2)}L${g.ox} ${g.oy}Z" fill="url(#cone)"/>
           <circle cx="${g.ox}" cy="${g.oy}" r="${g.unit}" fill="none" stroke="var(--line)" stroke-width="1.5"/>`);
 
         // Directions the enemy sees: the cap past cos(beta / 2)
-        g.add(`<path d="${g.arcPath(from, to, g.unit)}Z" fill="var(--gold)" opacity="${(0.22 + 0.4 * glow) * show.limit}"/>
-          <path d="${g.arcPath(from, to, g.unit)}" fill="none" stroke="var(--gold)" stroke-width="2.5" opacity="${show.limit}"/>`);
+        g.add(`<path d="${g.arcPath(from, to, g.unit)}Z" fill="var(--sight)" opacity="${(0.14 + 0.2 * glow) * show.limit}"/>
+          <path d="${g.arcPath(from, to, g.unit)}" fill="none" stroke="var(--sight)" stroke-width="2.5" opacity="${show.limit}"/>`);
         g.line(local(k.limit, halfChord), local(k.limit, -halfChord), "ink", 2, `opacity="${show.limit}"`);
 
         // v as a right triangle standing on the look direction
         const t = g.toPixel(tip), f = g.toPixel(foot);
         g.add(`<path d="M${g.ox} ${g.oy}L${t.x} ${t.y}L${f.x} ${f.y}Z" fill="var(--a)" opacity="${0.13 * show.shadow}"/>`);
         g.line(tip, foot, "a", 1.75, `stroke-dasharray="4 4" opacity="${show.shadow}"`);
-        g.line(origin, foot, "a", 8, `opacity="${show.shadow}"`);
-        // The shadow covers the start of d, unless d is what the reader asked for.
-        g.arrow(k.cos > 0 && show.shadow >= show.d ? foot : origin, nose, "d", { width: 2.5, opacity: show.d });
+        // The shadow runs beside d, so both stay visible at any length.
+        g.line(local(0, out * 7 * px), local(k.cos, out * 7 * px), "a", 6, `opacity="${show.shadow}"`);
+        if (k.cos < 0) g.line(origin, foot, "line", 1.5);
 
         // v itself, and v scaled to length 1
         g.arrow(origin, state.player, "v", { width: 1.75, head: 9, gap: PLAYER_RADIUS + 2, opacity: show.v });
-        g.arrow(origin, tip, "v", { width: 4, opacity: show.unit });
+        g.arrow(origin, tip, "v", { width: 5.5, head: 18, opacity: show.unit });
+        g.arrow(origin, nose, "d", { width: 3, head: 12, opacity: show.d }); // thinner and on top, for when they line up
         g.add(`<path d="${g.arcPath(state.look, state.look + k.alpha, 40)}" fill="none"
           stroke="var(--a)" stroke-width="2.5" opacity="${show.alpha}"/>`);
 
@@ -157,16 +174,34 @@
           <circle cx="${p.x}" cy="${p.y}" r="${PLAYER_RADIUS}" fill="var(--player)"/>
           <text x="${p.x}" y="${p.y + 5.5}" text-anchor="middle" font-family="serif" font-style="italic" font-size="17" fill="var(--on-player)">P</text>`);
 
-        // Labels stay on the outer sides of the angle, clear of the triangle.
-        const back = state.look + k.alpha / 2 + Math.PI;
-        g.label("E", m.id("E"), polar(back, 33 * px), { color: "c-enemy" });
-        g.label("d", d, local(1 + 20 * px, out * 15 * px), { opacity: show.d });
-        g.label("cosAlpha", cosAlpha, local((k.cos < 0 ? -1 : 1) * Math.max(Math.abs(k.cos) / 2, 0.36), out * 22 * px), { opacity: show.shadow });
-        g.label("cosLimit", cosLimit, local(k.limit + 6 * px, out * (halfChord + 27 * px)), { opacity: show.limit });
-        g.label("unit", m.frac(v, lengthV), beside(0.7, 25), { opacity: show.unit });
-        if ((k.distance - 1) * g.unit > 62) g.label("v", v, beside((1 + k.distance) / 2, 17), { opacity: show.v });
-        const wide = Math.abs(k.alpha) > 42 * DEG;
-        g.label("alpha", m.id("α", "c-a"), wide ? polar(state.look + k.alpha / 2, 54 * px) : beside(38 * px, 15), { opacity: show.alpha });
+        // Labels prefer the outer sides of the angle, clear of the triangle. Most constrained first.
+        const away = state.look + k.alpha / 2 + Math.PI;
+        const edgePoint = (e) => polar(state.look + e * state.half);
+        g.block(origin, ENEMY_RADIUS);
+        g.block(state.player, PLAYER_RADIUS);
+        g.block(nose, 6);
+        for (const e of [1, -1]) g.block(edgePoint(e), 8);
+
+        g.label("cosLimit", cosLimit, [out, -out].flatMap((e) => [
+          { at: edgePoint(e), toward: state.look + e * Math.PI / 2, gap: 9 },
+          { at: edgePoint(e), toward: state.look + e * state.half, gap: 9 },
+        ]), { opacity: show.limit });
+        g.label("d", d, [0.6, 1, 1.5, 2, -0.6, -1, -1.5, -2]
+          .flatMap((a) => [9, 20].map((gap) => ({ at: nose, toward: state.look + a * out, gap }))), { opacity: show.d });
+        // The fraction also keeps off the straight line.
+        const lineAt = k.limit / Math.max(k.cos, 0.01);
+        g.label("unit", m.frac(v, lengthV), [[1, 6], [-1, 6], [1, 18], [-1, 18]].flatMap(([s, gap]) => [0.6, 0.7, 0.5, 0.8, 0.42, 0.9]
+          .filter((r) => Math.abs(r - lineAt) * g.unit > 20)
+          .map((r) => ({ at: polar(k.angle, r), toward: k.angle + s * k.side * Math.PI / 2, gap }))), { opacity: show.unit });
+        const sign = k.cos < 0 ? -1 : 1;
+        g.label("cosAlpha", cosAlpha, [1, -1].flatMap((s) => [Math.max(Math.abs(k.cos) / 2, 0.36), 0.45, 0.55, 0.65, 0.25]
+          .map((r) => ({ at: local(sign * r, s * out * 10 * px), toward: state.look + s * out * Math.PI / 2, gap: 4 }))), { opacity: show.shadow });
+        const inside = { at: polar(state.look + k.alpha / 2, 54 * px) }, beyond = { at: polar(k.angle, 38 * px), toward: k.angle + k.side * Math.PI / 2, gap: 6 };
+        g.label("alpha", alpha, [...(Math.abs(k.alpha) > 42 * DEG ? [inside] : []), beyond,
+          { ...beyond, at: polar(k.angle, 28 * px) }, inside, { at: polar(state.look + k.alpha / 2, 72 * px) }], { opacity: show.alpha });
+        g.label("E", m.id("E"), [0, 0.7, -0.7, 1.3, -1.3].map((a) => ({ at: origin, toward: away + a, gap: ENEMY_RADIUS + 3 })), { color: "c-enemy" });
+        if ((k.distance - 1) * g.unit > 62) g.label("v", v, [1, -1].map((s) =>
+          ({ at: polar(k.angle, (1 + k.distance) / 2), toward: k.angle + s * k.side * Math.PI / 2, gap: 5 })), { opacity: show.v });
       }
 
       /* Interaction */
@@ -213,9 +248,8 @@
         out.cosValue.textContent = format(k.cos);
         out.limitValue.textContent = format(k.limit);
         out.comparison.textContent = k.seen ? "≥" : "<";
-        const text = k.seen ? "The shadow reaches past the line, so the enemy sees the player."
-          : k.cos < 0 ? "The shadow points backwards: the player is behind the enemy."
-          : "The shadow falls short of the line, so the enemy doesn’t see the player.";
+        const text = k.seen ? "The shadow passes the line: seen." : k.cos < 0 ? "The shadow points backwards: not seen."
+          : "The shadow stops before the line: not seen.";
         if (verdict.textContent !== text) verdict.textContent = text;
         figure.redraw();
         wake();
@@ -232,7 +266,7 @@
           moving = true;
           return value + (target - value) * (reducedMotion ? 1 : 1 - Math.exp(-dt / 70));
         };
-        const focus = hovered ?? pinned;
+        const focus = hovered ?? (pinned ? current : null);
         for (const part of PARTS) visibility[part] = approach(visibility[part], !focus || TERMS[focus].parts.includes(part) ? 1 : 0.15);
         glow = approach(glow, solve().seen ? 1 : 0);
         if (introTime < INTRO_DELAY + INTRO_LENGTH) {
@@ -245,6 +279,7 @@
         return moving;
       });
 
+      syncTerms();
       update();
       if (!reducedMotion) {
         const seen = new IntersectionObserver((entries) => {
