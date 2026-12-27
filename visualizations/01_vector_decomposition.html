@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="./shared/diagram.css" />
   <style>
     .formula { grid-template-columns: repeat(5, auto); column-gap: 14px; }
+    .formula .column > * { height: 34px; place-items: center; } /* both brackets equally high */
+    .column .term { padding: 0 5px; }
   </style>
 </head>
 <body>
@@ -35,7 +37,7 @@
       const { figure, handle, start } = Diagram.scene({
         terms: TERMS,
         formula: (term, value) => term("v", v) + m.render(m.op("=")) + m.column(term("vx", vx), term("vy", vy)) + m.render(m.op("=")) +
-          m.column(value("x", { color: "c-d", widest: "−0.00" }), value("y", { color: "c-a", widest: "−0.00" })),
+          m.column(value("x", { color: "c-d", widest: "0.00" }), value("y", { color: "c-a", widest: "0.00" })),
         values: () => ({ x: format(state.v.x), y: format(state.v.y) }),
         frame: () => [ZERO, state.v],
         draw,

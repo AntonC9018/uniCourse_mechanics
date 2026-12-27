@@ -36,7 +36,7 @@
       const scene = Diagram.scene({
         terms: TERMS,
         formula: (term, value) => term("lengthV", lengthV) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("r", r) +
-          value("distance", { color: "c-v", widest: "0.00" }) + value("sign", { widest: "≤" }) + value("range", { color: "c-a", widest: "0.00" }),
+          value("distance", { color: "c-v", widest: "0.00" }) + value("sign", { color: "op", widest: "≤" }) + value("range", { color: "c-a", widest: "0.00" }),
         values() {
           const k = solve();
           return { distance: format(k.distance), sign: k.near ? "≤" : ">", range: format(state.range.radius) };

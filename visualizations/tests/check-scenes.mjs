@@ -112,6 +112,22 @@ async function exercise({ drags, height, motion }) {
       for (let i = 0; i <= 10; i++) { tell("move", Math.sin(i / 10 * Math.PI) * 60, 0); await frame(); check("the hint"); }
       tell("end");
       if (find(".formula").textContent !== text) report("the hint leaves the scene changed");
+      // A drag at a hand's speed, held near the corner: a view that follows must not run away.
+      const f = figure.getBoundingClientRect(), r = point.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2, toX = f.right - 25, toY = f.top + 25;
+      const send = (type, x, y) => point.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+      let before = r;
+      send("pointerdown", x, y);
+      for (let i = 1; i <= 90; i++) {
+        const part = Math.min(1, i / 40);
+        if (part < 1) send("pointermove", x + (toX - x) * part, y + (toY - y) * part);
+        await frame();
+        const now = point.getBoundingClientRect();
+        if (Math.hypot(now.x - before.x, now.y - before.y) > 30) report("the point jumps during a slow drag");
+        before = now;
+        check("a slow drag");
+      }
+      send("pointerup", toX, toY);
     }
     return { problems, states, crowded };
   }

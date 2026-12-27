@@ -6,14 +6,10 @@
   <title>Direction to the Player</title>
   <link rel="stylesheet" href="./shared/diagram.css" />
   <style>
-    /* Two equations side by side, or below each other on a phone. */
-    .formula { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 44px; }
-    .equation { display: grid; grid-template-columns: repeat(5, auto); justify-items: center; align-items: center; gap: 4px 8px; }
-    .formula .value { font-size: 18px; }
+    .equation { grid-template-columns: repeat(5, auto); }
     /* Little room: the second equation shows only its result. */
     [data-tight] .direction { grid-template-columns: repeat(7, auto); }
     [data-tight] .direction > :nth-child(n + 6):nth-child(-n + 8) { display: none; }
-    @media (max-width: 480px) { .formula { gap: 2px 24px; } .equation { gap: 0 6px; } .formula .value { font-size: 16px; } }
   </style>
 </head>
 <body>

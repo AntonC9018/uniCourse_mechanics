@@ -36,7 +36,7 @@
       const scene = Diagram.scene({
         terms: TERMS,
         formula: (term, value, point) => term("speed", lengthV) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("max", max) + term("c", c) +
-          value("speed", { color: "c-v", widest: "00.00" }) + value("sign", { widest: "≤" }) + value("max", { color: "c-a", widest: "0.00" }) +
+          value("speed", { color: "c-v", widest: "00.00" }) + value("sign", { color: "op", widest: "≤" }) + value("max", { color: "c-a", widest: "0.00" }) +
           point("c", "c-player"),
         values() {
           const q = polar(state.angle, Math.min(state.speed, state.limit.radius));

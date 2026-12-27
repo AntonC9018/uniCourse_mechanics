@@ -31,7 +31,9 @@ const Diagram = (() => {
     };
   })();
 
-  /** options: { view(w, h) -> {ox, oy, unit}, draw(diagram), hold(held): a point was grabbed or let go } */
+  /** options: { view(w, h) -> {ox, oy, unit}, draw(diagram), hold(grip): a point is held; null: let go }.
+      A grip is { pull(), pointer }: pull() puts the point back under the pointer after the view has moved;
+      the interaction hint has neither */
   function create(host, { view, draw, hold }) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("aria-hidden", "true");
@@ -159,24 +161,30 @@ const Diagram = (() => {
         el.setAttribute("aria-label", name);
         el.setAttribute("aria-valuemin", min);
         el.setAttribute("aria-valuemax", max);
-        let grip = null; // pointer offset from the point, so it doesn't jump on grab
+        let grip = null, last = null; // px from the pointer to the point, so it doesn't jump on grab; latest pointer event
         const pointer = (e) => {
           const r = host.getBoundingClientRect();
-          return { x: (e.clientX - r.left - g.ox) / g.unit, y: (g.oy - e.clientY + r.top) / g.unit };
+          return { x: e.clientX - r.left, y: e.clientY - r.top };
+        };
+        const pull = () => {
+          const m = pointer(last);
+          drag({ x: (m.x + grip.x - g.ox) / g.unit, y: (g.oy - m.y - grip.y) / g.unit });
         };
         el.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
-          const m = pointer(e), p = position();
+          const m = pointer(e), p = g.toPixel(position());
+          last = e;
           grip = { x: p.x - m.x, y: p.y - m.y };
           el.setPointerCapture(e.pointerId);
-          hold(true);
+          hold({ pull, pointer: m });
         });
         el.addEventListener("pointermove", (e) => {
           if (!grip) return;
-          const m = pointer(e);
-          drag({ x: m.x + grip.x, y: m.y + grip.y });
+          last = e;
+          hold({ pull, pointer: pointer(e) });
+          pull();
         });
-        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { grip = null; hold(false); });
+        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { grip = null; hold(null); });
         el.addEventListener("keydown", (e) => {
           const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
           if (!step) return;
@@ -188,7 +196,7 @@ const Diagram = (() => {
         el.toggleAttribute("data-hint-first", suggest);
         let rest = null;
         el.addEventListener("visualization-hint", ({ detail: { phase, dx, dy } }) => {
-          if (phase === "start" || phase === "end") hold(phase === "start");
+          if (phase === "start" || phase === "end") hold(phase === "start" ? {} : null);
           if (phase === "start") rest = position();
           if (phase === "move") drag({ x: rest.x + dx / g.unit, y: rest.y - dy / g.unit });
         });
@@ -274,28 +282,40 @@ const Diagram = (() => {
   const approach = (value, target, dt, time = 70) =>
     reducedMotion || Math.abs(target - value) < 0.01 ? target : value + (target - value) * (1 - Math.exp(-dt / time));
 
-  /** A view that keeps the points of `frame()` centered and as large as fits. It stands still while a point is
-      held, so the picture doesn't slide away under the finger, and then glides to the new content. */
+  /** A view that keeps the points of `frame(held)` centered and as large as fits. While a point is dragged the view
+      follows slowly, and only while the pointer moves or pushes at the figure's edge: the point stays under the
+      pointer, so every step of the view also moves the point. */
   function camera(frame) {
-    const PADDING = 46, CLOSEST = 80; // px, px per unit
-    let now = null, width = 0, height = 0, held = false;
+    const PADDING = 46, CLOSEST = 80, EDGE = 22; // px, px per unit, px
+    const SETTLE = 130, FOLLOW = 700, REST = 150; // ms
+    let now = null, width = 0, height = 0, grip = null, activity = 0;
     const target = () => {
-      const points = frame(), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+      const points = frame(Boolean(grip)), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
       const left = Math.min(...xs), right = Math.max(...xs), low = Math.min(...ys), high = Math.max(...ys);
       const unit = Math.min(CLOSEST, (width - 2 * PADDING) / Math.max(right - left, 1e-6), (height - 2 * PADDING) / Math.max(high - low, 1e-6));
       return { ox: width / 2 - (left + right) / 2 * unit, oy: height / 2 + (low + high) / 2 * unit, unit };
+    };
+    const glide = (dt, time) => {
+      const to = target();
+      now = Object.fromEntries(Object.keys(to).map((key) => [key, approach(now[key], to[key], dt, time)]));
+      return Object.keys(to).some((key) => now[key] !== to[key]);
     };
     return {
       view(w, h) {
         if (w !== width || h !== height) { width = w; height = h; now = target(); }
         return now;
       },
-      hold(value) { held = value; },
+      hold(value) { grip = value; activity = 1; },
       step(dt) {
-        if (held || !now) return false;
-        const to = target();
-        now = Object.fromEntries(Object.keys(to).map((key) => [key, approach(now[key], to[key], dt, 130)]));
-        return Object.keys(to).some((key) => now[key] !== to[key]);
+        if (!now) return false;
+        if (!grip) return glide(dt, SETTLE);
+        if (!grip.pull || reducedMotion) return false;
+        const { x, y } = grip.pointer;
+        if (Math.min(x, y, width - x, height - y) > EDGE) activity *= Math.exp(-dt / REST);
+        if (activity < 0.02) return false;
+        const moving = glide(dt * activity, FOLLOW);
+        grip.pull();
+        return moving;
       },
     };
   }
@@ -306,10 +326,12 @@ const Diagram = (() => {
   function explainer({ terms, formula, explanation, wake }) {
     const parts = [...new Set(Object.values(terms).flatMap((term) => term.parts))];
     const keys = Object.keys(terms), buttons = formula.querySelectorAll("[data-term]");
+    // Browsers break lines between a formula and the comma or full stop after it.
+    const unbroken = (text) => text.replace(/<math(?:(?!<math)[^])*?<\/math>[.,:;]/g, `<span class="together">$&</span>`);
     // All explanations share one grid cell, so its height never changes.
     explanation.innerHTML = `<button type="button" class="step" aria-label="Previous explanation">‹</button>
       <div class="stack" aria-live="polite">${keys.map((key) => `<div data-explains="${key}">
-        <div class="explained">${math.render(terms[key].formula)}</div><p>${terms[key].text}</p></div>`).join("")}</div>
+        <div class="explained">${math.render(terms[key].formula)}</div><p>${unbroken(terms[key].text)}</p></div>`).join("")}</div>
       <button type="button" class="step" aria-label="Next explanation">›</button>`;
 
     let current = keys[0]; // explanation on show
@@ -389,11 +411,12 @@ const Diagram = (() => {
       formula      (term, value, point) -> markup. term(key, symbol) is a symbol that opens its explanation;
                    value(key, { color, widest }) is a cell showing values()[key]. `widest` is its longest text:
                    the cell is always that wide, so nothing moves when the number changes. point(name) is
-                   a column vector of two such cells, for the values name + "x" and name + "y"
+                   a column vector of two such cells below 10, a minus hangs into the padding, for the values name + "x" and name + "y"
       values       () -> { key: text }
       verdict      () -> text of the line below the formula (optional)
       view, draw   see create(); draw(g, show, faded) gets the opacity of each part, and the values of `fades`
-      frame        () -> points: instead of `view`, keeps these points centered, see camera()
+      frame        (held) -> points: instead of `view`, keeps these points centered, see camera(). While a point
+                   is held, they must move less than twice as far as it does, or the view runs away
       fades        { key: (focus) -> boolean }: values that glide to 1 while true, else to 0; focus = highlighted term
       intro        (t) -> changes the state, for t from 0 to 1: a demonstration that plays once
       Returns { figure, handle, start }: add the points with handle(), then call start(). */
@@ -414,12 +437,12 @@ const Diagram = (() => {
     formulaEl.innerHTML = formula(
       (key, symbol) => `<button type="button" class="term" data-term="${key}" data-hint="tap" aria-pressed="false" aria-label="${terms[key].name}">${symbol.startsWith("<span") ? symbol : math.render(symbol)}</button>`,
       value,
-      (name, color = "") => math.column(value(name + "x", { widest: "−0.00" }), value(name + "y", { widest: "−0.00" }), color));
+      (name, color = "") => math.column(value(name + "x", { widest: "0.00" }), value(name + "y", { widest: "0.00" }), color));
     const outputs = formulaEl.querySelectorAll("[data-value]");
 
     const faded = Object.fromEntries(Object.keys(fades).map((key) => [key, 0]));
     const lens = frame && camera(frame);
-    const hold = (held) => { lens?.hold(held); wake(); };
+    const hold = (grip) => { lens?.hold(grip); wake(); };
     const figure = create(host, { view: lens?.view ?? view, hold, draw: (g) => draw(g, explain.visibility, faded) });
     const wake = animator((dt) => {
       let moving = opening.step(dt);
