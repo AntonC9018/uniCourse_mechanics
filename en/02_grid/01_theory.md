@@ -165,6 +165,12 @@ $` y_G = h - y_W - 1  `$
 
 The Z coordinate can be dropped entirely.
 
+<!-- <visualization src="02_world_to_grid.html" title="World to Grid"> -->
+
+[▶ World to Grid (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#world-to-grid)
+
+<!-- </visualization> -->
+
 #### World to Screen
 
 In Unity, this is what the camera does.
@@ -179,8 +185,29 @@ Here, no matter how far the objects are from the camera,
 they look the same size.
 This is perfect for a grid, where we don't want the cells to get distorted.
 
+<!-- <visualization src="02_projections.html" title="Perspective and Orthographic"> -->
+
+[▶ Perspective and Orthographic (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#world-to-screen)
+
+<!-- </visualization> -->
+
 Orthographic projection is defined by a box around the camera,
 which will be projected onto the screen.
+
+$` p_S = (p_W - c) * s `$, where:
+- $` p_S `$ are the screen coordinates;
+- $` p_W `$ are the world coordinates;
+- $` c `$ is the bottom-left corner of the box, in world coordinates;
+- $` s `$ is how many pixels one world unit takes on the screen.
+
+In Unity, screen coordinates start in the **bottom left** and y grows **upwards**,
+just like in the world, so there is no flipping in this step.
+
+<!-- <visualization src="02_world_to_screen.html" title="World to Screen"> -->
+
+[▶ World to Screen (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#world-to-screen)
+
+<!-- </visualization> -->
 
 #### Screen to World
 
@@ -190,6 +217,14 @@ It does not restore the `z`,
 because it's not possible with projections,
 which deliberately discards information.
 But the `z` may be ignored, because we only care about the 2D coordinates.
+
+This is how you find out what the mouse is pointing at: $` p_W = c + p_S / s `$.
+
+<!-- <visualization src="02_screen_to_world.html" title="Screen to World"> -->
+
+[▶ Screen to World (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#screen-to-world)
+
+<!-- </visualization> -->
 
 ## Unity setup
 

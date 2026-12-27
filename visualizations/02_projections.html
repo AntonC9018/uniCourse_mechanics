@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Perspective and Orthographic</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; gap: 2px 44px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, clamp, format } = Diagram;
+      // The scene from the side, twice: above with perspective, below orthographic. The camera looks to the right.
+      const WIDTH = 9.4, SCREEN = 2.2, HALF = 0.8, NEAREST = 3, FARTHEST = 8.8;
+      const state = { A: 4.2, B: 8 };
+      const size = (z) => 2 * HALF * SCREEN / z;
+
+      const y_ = m.id("y", "c-player"), h = m.id("h", "c-enemy"), f = m.id("f", "c-a"), z = m.id("z", "c-d");
+      const TERMS = {
+        perspective: { name: "Size with perspective", parts: ["above"], formula: y_ + m.op("=") + h + m.op("·") + m.frac(f, z),
+          text: `How large the green object is on the screen. All lines meet in the camera, so things that are far away look smaller.` },
+        ratio: { name: "Shrinking", parts: ["above"], formula: m.frac(f, z),
+          text: `${m.render(f)} is the distance to the screen, and ${m.render(z)} the distance to the object. Twice as far away looks half as large.` },
+        h: { name: "Real size", parts: ["above", "below"], formula: h,
+          text: `How large the object is in the world. Both objects are the same size.` },
+        orthographic: { name: "Orthographic size", parts: ["below"], formula: y_ + m.op("=") + h,
+          text: `Here the lines are parallel, and the distance doesn't matter. The cells of a grid all stay the same size.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => `<span>${term("perspective", y_)}${m.render(m.op("="))}${term("h", h)}${m.render(m.op("·"))}${term("ratio", f + "<mo>/</mo>" + z)}${m.render(m.op("="))}${value("above", { widest: "0.00", color: "c-player" })}</span>
+          <span>${term("orthographic", y_ + m.op("=") + h)}${m.render(m.op("="))}${value("below", { widest: "0.00", color: "c-player" })}</span>`,
+        values: () => ({ above: format(size(state.A)), below: format(2 * HALF) }),
+        view(w, h) {
+          const unit = Math.min((w - 8) / WIDTH, (h / 2 - 22) / (2 * HALF + 0.75));
+          return { unit, ox: (w - WIDTH * unit) / 2, oy: 0, down: true };
+        },
+        draw,
+        // It comes closer: above it grows, below nothing changes.
+        intro(t) { state.A = 7.4 - 3.2 * t; },
+      });
+
+      const rowY = (g, i) => ((i + 0.5) * g.height / 2 + 9) / g.unit - 0.2;
+      function draw(g, show) {
+        [["above", "perspective", true], ["below", "orthographic", false]].forEach(([part, title, perspective], i) => {
+          const y = rowY(g, i), opacity = show[part], tall = HALF + 0.1;
+          g.text({ x: 0, y: y - tall }, title, { anchor: "start", dy: -8, size: 14, color: "ink", opacity });
+          g.text({ x: SCREEN, y: y - tall }, "screen", { dx: 34, dy: -8, size: 13, color: "a", opacity, anchor: "start" });
+          g.line({ x: 0, y }, { x: WIDTH, y }, "line", 1.2, `opacity="${opacity}"`);
+          g.line({ x: SCREEN, y: y - tall }, { x: SCREEN, y: y + tall }, "a", 2.5, `opacity="${opacity}"`);
+          for (const [key, color, side] of [["B", "enemy", -1], ["A", "player", 1]]) {
+            const z = state[key], half = perspective ? HALF * SCREEN / z : HALF;
+            for (const end of [-1, 1]) {
+              const from = { x: 0, y: perspective ? y : y + end * HALF };
+              g.line(from, { x: z, y: y + end * HALF }, color, 1.5, `stroke-dasharray="4 4" opacity="${0.75 * opacity}"`);
+            }
+            g.box({ x: z - 0.13, y: y - HALF }, { x: z + 0.13, y: y + HALF }, color, { fill: 0.85, corner: 4, opacity });
+            // The images lie on the screen, side by side to tell them apart.
+            const x = SCREEN + side * 5 / g.unit;
+            g.line({ x, y: y - half }, { x, y: y + half }, color, 6, `opacity="${opacity}"`);
+          }
+          if (perspective) g.disc({ x: 0.08, y }, "ink", { radius: 5, opacity });
+          else g.line({ x: 0.04, y: y - HALF }, { x: 0.04, y: y + HALF }, "ink", 4, `opacity="${opacity}"`);
+          if (perspective) {
+            // The two distances, from the camera
+            const measure = (to, below, color) => g.arrow({ x: 0.08, y: y + HALF + below }, { x: to, y: y + HALF + below }, color, { width: 2, head: 8, opacity });
+            measure(SCREEN, 0.18, "a");
+            measure(state.A, 0.42, "d");
+            g.label("f", f, [{ at: { x: SCREEN / 2, y: y + HALF + 0.18 }, toward: -Math.PI / 2, gap: 1 }], { opacity });
+            g.label("z", z, [{ at: { x: state.A, y: y + HALF + 0.42 }, toward: 0, gap: 4 }], { opacity });
+          }
+          const image = perspective ? size(state.A) / 2 : HALF;
+          g.label(`y${i}`, y_, [{ at: { x: SCREEN + 8 / g.unit, y: y - image * 0.45 }, toward: 0, gap: 3 }], { opacity });
+          g.label(`h${i}`, h, [{ at: { x: state.A + 0.13, y: y - HALF * 0.55 }, toward: 0, gap: 4 }], { opacity });
+          for (const [key, color] of [["A", "player"], ["B", "enemy"]]) g.knob({ x: state[key], y }, { color, opacity });
+        });
+      }
+
+      const APART = 0.7;
+      const move = (key, other, z) => {
+        z = clamp(z, NEAREST, FARTHEST);
+        if (Math.abs(z - state[other]) >= APART) state[key] = z;
+      };
+      for (const [i, row] of ["perspective", "orthographic"].entries()) for (const [key, other, color, name] of [["A", "B", "player", "Green object"], ["B", "A", "enemy", "Red object"]]) handle({
+        name: `${name}, ${row}`, color, suggest: key === "A" && i === 0, min: NEAREST, max: FARTHEST, position: () => ({ x: state[key], y: rowY(figure, i) }),
+        drag: (p) => move(key, other, p.x), key: (x, y) => move(key, other, state[key] + (x || -y) * 0.1),
+        describe: () => ({ value: state[key], text: `${format(state[key])} away` }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>
