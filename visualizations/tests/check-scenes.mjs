@@ -36,7 +36,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const wanted = process.argv.slice(2), scenes = [];
 for (const file of (await readdir(root)).filter((name) => name.endsWith(".html")).sort()) {
   if (wanted.length && !wanted.some((part) => file.includes(part))) continue;
-  if ((await readFile(join(root, file), "utf8")).includes("Diagram.scene(")) scenes.push(file);
+  if ((await readFile(join(root, file), "utf8")).includes("shared/diagram.js")) scenes.push(file);
 }
 
 /** Runs in the page. Returns { problems: { text: count }, states, crowded }. */

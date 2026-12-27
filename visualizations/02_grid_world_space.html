@@ -3,271 +3,88 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Grid Space ↔ World Space (Y-Axis Flip)</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <title>Grid to World</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(7, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 5px; } }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Grid space to Unity world space coordinate mapping"></canvas>
-      <div class="viz-hint">Hover or click any cell on either side to see its twin</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <div class="viz-group">
-          <span class="viz-label">Mapping:</span>
-          <button type="button" class="viz-btn active" id="btnFlipH">y_W = h − y_G − 1</button>
-          <button type="button" class="viz-btn" id="btnNeg">y_W = −y_G</button>
-        </div>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Grid Height h</span>
-          <input type="range" id="rngH" min="3" max="6" step="1" value="4" />
-          <span class="viz-val" id="valH">4</span>
-        </div>
-        <label class="viz-check">
-          <input type="checkbox" id="chkCenter" checked />
-          Show cell center offset
-        </label>
-      </div>
-      <div class="viz-formula" id="outFormula">Grid (2, 1) → World (2, 4 − 1 − 1) = (2, 2)  |  Inverse: y_G = 4 − 2 − 1 = 1</div>
-      <div class="viz-readouts">
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Grid Space (y ↓)</span>
-          <span class="viz-stat-v" id="outGrid">(2, 1)</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">World Space (y ↑)</span>
-          <span class="viz-stat-v" id="outWorld">(2, 2, z=0)</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Grid Center</span>
-          <span class="viz-stat-v" id="outGC">(2.5, 1.5)</span>
-        </div>
-        <div class="viz-stat purple">
-          <span class="viz-stat-k">World Center (+0.5, −0.5)</span>
-          <span class="viz-stat-v" id="outWC">(2.5, 1.5)</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const btnFlipH = document.getElementById("btnFlipH");
-      const btnNeg = document.getElementById("btnNeg");
-      const rngH = document.getElementById("rngH");
-      const valH = document.getElementById("valH");
-      const chkCenter = document.getElementById("chkCenter");
-      const outFormula = document.getElementById("outFormula");
-      const outGrid = document.getElementById("outGrid");
-      const outWorld = document.getElementById("outWorld");
-      const outGC = document.getElementById("outGC");
-      const outWC = document.getElementById("outWC");
+      const { math: m, board, clamp, integer } = Diagram;
+      const COLUMNS = 6, LOWEST = 2, HIGHEST = 5;
+      const grid = board({ columns: COLUMNS, rows: 4, extent: { left: 0, top: 0, right: COLUMNS, bottom: HIGHEST }, margin: { left: 30, top: 8, right: 30, bottom: 12 } });
+      // floor: where the bottom edge is held; the grid has the nearest whole number of rows
+      const state = { point: grid.center({ x: 2, y: 1 }), floor: 4 };
+      const cell = () => grid.cell(state.point);
+      const worldY = () => grid.rows - cell().y - 1;
 
-      const W = 5;
-      let H = 4;
-      let mapping = "flipH"; // "flipH" | "neg"
-      let selected = { x: 2, y: 1 };
-      let hovered = null;
+      const yG = `<msub class="c-v"><mi>y</mi><mi>G</mi></msub>`, yW = `<msub class="c-a"><mi>y</mi><mi>W</mi></msub>`, h = m.id("h", "c-player"), one = `<mn class="c-d">1</mn>`;
+      const TERMS = {
+        world: { name: "Row in the world", parts: ["world"], formula: yW + m.op("=") + h + m.op("−") + yG + m.op("−") + one,
+          text: `The same row counted from the bottom, because y grows upwards in Unity's world. x stays as it is.` },
+        h: { name: "Grid height", parts: ["h"], formula: h,
+          text: `How many rows the grid has.` },
+        grid: { name: "Row in the grid", parts: ["grid"], formula: yG,
+          text: `How many rows are above the cell. In the grid, y grows downwards.` },
+        one: { name: "The cell itself", parts: ["one"], formula: one,
+          text: `The cell's own row. It is neither above nor below the cell, so it is left out too.` },
+      };
 
-      function gridToWorldY(gy) {
-        return mapping === "flipH" ? H - gy - 1 : -gy;
-      }
-
-      function getLayout(w, h) {
-        const gap = Math.max(36, w * 0.08);
-        const halfW = (w - gap - 64) / 2;
-        const cell = Math.min(halfW / W, (h - 92) / H, 54);
-        const gw = cell * W;
-        const gh = cell * H;
-        const totalW = gw * 2 + gap;
-        const leftX = (w - totalW) / 2;
-        const rightX = leftX + gw + gap;
-        const topY = (h - gh) / 2 + 12;
-        return { leftX, rightX, topY, cell, gw, gh };
-      }
-
-      function syncUI() {
-        selected.y = Math.min(H - 1, selected.y);
-        const cur = hovered || selected;
-        const wy = gridToWorldY(cur.y);
-        valH.textContent = String(H);
-        outGrid.textContent = `(${cur.x}, ${cur.y})`;
-        outWorld.textContent = `(${cur.x}, ${wy}, z=0)`;
-        outGC.textContent = `(${V.fmt(cur.x + 0.5, 1)}, ${V.fmt(cur.y + 0.5, 1)})`;
-        // Top-left corner in world is (x, wy); since y grows UP, moving half-cell down into cell is -0.5!
-        // Note: in flipH where cell occupies [wy..wy+1] or [wy-1..wy]: follow lesson formula (+0.5, -0.5)
-        outWC.textContent = `(${V.fmt(cur.x + 0.5, 1)}, ${V.fmt(wy - 0.5, 1)})`;
-        if (mapping === "flipH") {
-          outFormula.textContent =
-            `Grid (${cur.x}, ${cur.y}) → World (${cur.x}, ${H} − ${cur.y} − 1) = (${cur.x}, ${wy})   |   ` +
-            `World → Grid: y_G = ${H} − (${wy}) − 1 = ${cur.y}`;
-        } else {
-          outFormula.textContent =
-            `Grid (${cur.x}, ${cur.y}) → World (${cur.x}, −${cur.y}) = (${cur.x}, ${wy})   |   ` +
-            `World → Grid: y_G = −(${wy}) = ${cur.y}`;
-        }
-      }
-
-      function drawPanel(ctx, ox, oy, cell, isWorld, cur, P) {
-        const gw = cell * W;
-        const gh = cell * H;
-
-        // Title
-        ctx.fillStyle = isWorld ? P.green : P.blue;
-        ctx.font = "700 13px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
-        ctx.fillText(
-          isWorld ? "World Space (Unity, y ↑)" : "Grid Space (Code, y ↓)",
-          ox + gw / 2,
-          oy - 22
-        );
-
-        // Cells
-        for (let gy = 0; gy < H; gy++) {
-          for (let gx = 0; gx < W; gx++) {
-            const sx = ox + gx * cell;
-            const sy = oy + gy * cell;
-            const isSel = gx === cur.x && gy === cur.y;
-            const labelY = isWorld ? gridToWorldY(gy) : gy;
-
-            ctx.fillStyle = isSel ? (isWorld ? P.green : P.blue) : P.surface;
-            ctx.globalAlpha = isSel ? 0.3 : 0.9;
-            ctx.fillRect(sx, sy, cell, cell);
-            ctx.globalAlpha = 1;
-
-            ctx.strokeStyle = isSel ? (isWorld ? P.green : P.blue) : P.gridMajor;
-            ctx.lineWidth = isSel ? 2.4 : 1.1;
-            ctx.strokeRect(sx + 0.5, sy + 0.5, cell - 1, cell - 1);
-
-            ctx.fillStyle = isSel ? P.text : P.textMuted;
-            ctx.font = `${isSel ? "700" : "500"} ${cell < 40 ? 9.5 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(`${gx},${labelY}`, sx + cell / 2, sy + cell / 2);
-          }
-        }
-
-        // Origin & axis direction arrow
-        const axisX = ox - 14;
-        if (!isWorld) {
-          V.drawArrow(ctx, axisX, oy, axisX, oy + gh, { color: P.blue, width: 2, headLen: 8 });
-          V.drawArrow(ctx, ox, oy - 10, ox + gw, oy - 10, { color: P.blue, width: 2, headLen: 8 });
-        } else {
-          V.drawArrow(ctx, axisX, oy + gh, axisX, oy, { color: P.green, width: 2, headLen: 8 });
-          const xAxisY = mapping === "flipH" ? oy + gh + 10 : oy - 10;
-          V.drawArrow(ctx, ox, xAxisY, ox + gw, xAxisY, { color: P.green, width: 2, headLen: 8 });
-        }
-
-        // Active cell top-left corner & center dot
-        const ax = ox + cur.x * cell;
-        const ay = oy + cur.y * cell;
-        ctx.fillStyle = P.amber;
-        ctx.beginPath();
-        ctx.arc(ax, ay, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (chkCenter.checked) {
-          V.drawArrow(ctx, ax, ay, ax + cell / 2, ay + cell / 2, {
-            color: P.purple,
-            width: 2,
-            headLen: 7,
-          });
-        }
-      }
-
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        const L = getLayout(w, h);
-        const cur = hovered || selected;
-
-        drawPanel(ctx, L.leftX, L.topY, L.cell, false, cur, P);
-        drawPanel(ctx, L.rightX, L.topY, L.cell, true, cur, P);
-
-        // Mapping arrow in the middle
-        const midX = (L.leftX + L.gw + L.rightX) / 2;
-        const midY = L.topY + L.gh / 2;
-        V.drawArrow(ctx, midX - 14, midY - 8, midX + 14, midY - 8, {
-          color: P.amber,
-          width: 2.4,
-          headLen: 8,
-        });
-        V.drawArrow(ctx, midX + 14, midY + 8, midX - 14, midY + 8, {
-          color: P.cyan,
-          width: 2.4,
-          headLen: 8,
-        });
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("world", yW) + m.render(m.op("=")) + term("h", h) + m.render(m.op("−")) + term("grid", yG) + m.render(m.op("−")) + term("one", one) +
+          value("world", { widest: "0", color: "c-a" }) + m.render(m.op("=")) + value("h", { widest: "0", color: "c-player" }) + m.render(m.op("−")) +
+          value("grid", { widest: "0", color: "c-v" }) + m.render(m.op("−")) + value("one", { widest: "0", color: "c-d" }),
+        values: () => ({ world: integer(worldY()), h: integer(grid.rows), grid: integer(cell().y), one: "1" }),
+        view: grid.view,
+        draw,
+        // The cell goes down: one number grows, the other shrinks.
+        intro(t) { state.point = { x: 2.5, y: 0.5 + 2 * (t < 0.7 ? t / 0.7 : 1 - (t - 0.7) / 0.6) }; },
       });
 
-      function hitCell(pos) {
-        const L = getLayout(stage.width, stage.height);
-        for (const ox of [L.leftX, L.rightX]) {
-          const gx = Math.floor((pos.x - ox) / L.cell);
-          const gy = Math.floor((pos.y - L.topY) / L.cell);
-          if (gx >= 0 && gx < W && gy >= 0 && gy < H) {
-            return { x: gx, y: gy };
-          }
+      function draw(g, show) {
+        const c = cell(), x = c.x + 0.5, bottom = grid.rows;
+        grid.draw(g, { numbers: false });
+        for (let y = 0; y < bottom; y++) {
+          const here = y === c.y;
+          g.text({ x: 0, y: y + 0.5 }, y, { dx: -14, size: 14, color: here ? "v" : "dim", bold: here, opacity: show.grid });
+          g.text({ x: COLUMNS, y: y + 0.5 }, bottom - y - 1, { dx: 14, size: 14, color: here ? "a" : "dim", bold: here, opacity: show.world });
         }
-        return null;
+        for (let y = 0; y < bottom; y++) if (y !== c.y) grid.fill(g, { x: c.x, y }, y < c.y ? "v" : "a", { fill: 0.16, opacity: y < c.y ? show.grid : show.world });
+        grid.fill(g, c, "d", { fill: 0.3, stroke: 2.5, opacity: show.one });
+        g.arrow({ x, y: 0 }, { x, y: c.y }, "v", { width: 4, opacity: show.grid });
+        g.arrow({ x, y: bottom }, { x, y: c.y + 1 }, "a", { width: 4, opacity: show.world });
+        // The height, on the side with more room
+        const side = c.x < 3 ? 5 : 1;
+        g.line({ x: side, y: 0 }, { x: side, y: state.floor }, "player", 2.5, `stroke-dasharray="5 4" opacity="${show.h}"`);
+        g.line({ x: 0, y: state.floor }, { x: COLUMNS, y: state.floor }, "player", 2.5, `opacity="${show.h}"`);
+        g.knob({ x: 3, y: state.floor }, { color: "player", opacity: show.h });
+        g.disc(state.point, "d", { radius: Math.min(9, g.unit * 0.22), opacity: show.one });
+
+        const beside = (y) => [{ at: { x, y }, toward: 0, gap: 7 }];
+        g.label("grid", yG, c.y ? beside(c.y / 2) : [], { opacity: show.grid });
+        g.label("world", yW, worldY() ? beside((c.y + 1 + bottom) / 2) : [], { opacity: show.world });
+        g.label("h", h, [{ at: { x: side, y: bottom / 2 }, toward: 0, gap: 7 }], { opacity: show.h });
       }
 
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          const c = hitCell(pos);
-          if (c) {
-            selected = c;
-            syncUI();
-            stage.redraw();
-          }
-          return false;
-        },
-        onHover(pos) {
-          const c = hitCell(pos);
-          const changed =
-            (c === null) !== (hovered === null) ||
-            (c && hovered && (c.x !== hovered.x || c.y !== hovered.y));
-          if (changed) {
-            hovered = c;
-            canvas.style.cursor = c ? "pointer" : "default";
-            syncUI();
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hovered = null;
-          canvas.style.cursor = "default";
-          syncUI();
-          stage.redraw();
-        },
+      const resize = (y) => {
+        state.floor = clamp(y, LOWEST, HIGHEST);
+        grid.rows = Math.round(state.floor);
+        state.point = grid.keep(state.point);
+      };
+      grid.addToken(scene, { spot: state, name: "Cell", color: "d", suggest: true });
+      scene.handle({
+        name: "Grid height", color: "player", min: LOWEST, max: HIGHEST, position: () => ({ x: 3, y: state.floor }),
+        drag: (p) => resize(p.y), drop: () => ({ x: 3, y: grid.rows }), key: (x, y) => resize(grid.rows + (y || x)),
+        describe: () => ({ value: grid.rows, text: `${grid.rows} rows` }),
       });
-
-      btnFlipH.addEventListener("click", () => {
-        mapping = "flipH";
-        btnFlipH.classList.add("active");
-        btnNeg.classList.remove("active");
-        syncUI();
-        stage.redraw();
-      });
-
-      btnNeg.addEventListener("click", () => {
-        mapping = "neg";
-        btnNeg.classList.add("active");
-        btnFlipH.classList.remove("active");
-        syncUI();
-        stage.redraw();
-      });
-
-      rngH.addEventListener("input", () => {
-        H = parseInt(rngH.value, 10);
-        syncUI();
-        stage.redraw();
-      });
-
-      chkCenter.addEventListener("change", () => stage.redraw());
-      syncUI();
+      scene.start();
     })();
   </script>
 </body>

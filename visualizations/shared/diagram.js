@@ -1,6 +1,7 @@
 /* Interactive lesson scenes: Diagram.scene() builds the page around one SVG diagram with MathML labels
    and draggable, keyboard-operable points. See ../README.md.
-   World space has its origin at the view's (ox, oy) pixel, y up, and `unit` pixels per unit. */
+   World space has its origin at the view's (ox, oy) pixel, y up, and `unit` pixels per unit.
+   With `down: true` in the view, y grows down, as in grid and screen space. */
 const Diagram = (() => {
   const TAU = Math.PI * 2;
   const ENEMY_RADIUS = 18, PLAYER_RADIUS = 14; // px
@@ -31,7 +32,7 @@ const Diagram = (() => {
     };
   })();
 
-  /** options: { view(w, h) -> {ox, oy, unit}, draw(diagram) } */
+  /** options: { view(w, h) -> {ox, oy, unit, down}, draw(diagram) } */
   function create(host, { view, draw }) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("aria-hidden", "true");
@@ -40,8 +41,10 @@ const Diagram = (() => {
     let markup = "", used = new Set(), taken = [];
 
     const g = {
-      width: 0, height: 0, ox: 0, oy: 0, unit: 1,
-      toPixel: (p) => ({ x: g.ox + p.x * g.unit, y: g.oy - p.y * g.unit }),
+      width: 0, height: 0, ox: 0, oy: 0, unit: 1, down: false,
+      /** Turns world y into pixel y, which grows down, and back. */
+      flip: (y) => (g.down ? y : -y),
+      toPixel: (p) => ({ x: g.ox + p.x * g.unit, y: g.oy + g.flip(p.y) * g.unit }),
       add(svgMarkup) { markup += svgMarkup; },
       line(a, b, color, width, extra = "") {
         a = g.toPixel(a); b = g.toPixel(b);
@@ -92,6 +95,25 @@ const Diagram = (() => {
         }).join("");
         g.add(`<g opacity="${opacity}"><circle cx="${e.x}" cy="${e.y}" r="${ENEMY_RADIUS}" fill="var(--enemy)"/>${eyes}</g>`);
       },
+      /** A disc `radius` pixels wide with a letter; `soft` makes it a see-through copy. */
+      disc(at, color, { radius = PLAYER_RADIUS, text = "", soft = false, opacity = 1 } = {}) {
+        const p = g.toPixel(at);
+        g.add(`<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="var(--${color})" fill-opacity="${soft ? 0.2 : 1}"
+          stroke="var(--${color})" stroke-width="${soft ? 2 : 0}" opacity="${opacity}"/>`);
+        if (text) g.text(at, text, { color: "on-player", size: radius * 1.2, italic: true, opacity });
+      },
+      /** Plain text in the picture, for numbers and letters that belong to it; dx and dy are in pixels. */
+      text(at, text, { color = "dim", size = 13, dx = 0, dy = 0, anchor = "middle", italic = false, bold = false, opacity = 1 } = {}) {
+        const p = g.toPixel(at);
+        g.add(`<text x="${p.x + dx}" y="${p.y + dy}" dy=".35em" text-anchor="${anchor}" font-size="${size}" fill="var(--${color})" opacity="${opacity}"
+          ${italic ? `font-family="serif" font-style="italic"` : ""} ${bold ? `font-weight="700"` : ""}>${text}</text>`);
+      },
+      /** A filled rectangle between two world points. */
+      box(from, to, color, { fill = 0.25, stroke = 0, inset = 0, corner = 0, opacity = 1, extra = "" } = {}) {
+        const a = g.toPixel(from), b = g.toPixel(to);
+        g.add(`<rect x="${Math.min(a.x, b.x) + inset}" y="${Math.min(a.y, b.y) + inset}" width="${Math.max(0, Math.abs(b.x - a.x) - 2 * inset)}" height="${Math.max(0, Math.abs(b.y - a.y) - 2 * inset)}"
+          rx="${corner}" fill="var(--${color})" fill-opacity="${fill}" stroke="var(--${color})" stroke-width="${stroke}" opacity="${opacity}" ${extra}/>`);
+      },
       /** `ring` is the opacity of the circle that shows the player is seen. */
       player(at, { ring = 0, opacity = 1 } = {}) {
         const p = g.toPixel(at);
@@ -133,7 +155,7 @@ const Diagram = (() => {
         for (const { at, toward, gap = 0 } of places) {
           const p = g.toPixel(at);
           if (toward !== undefined) {
-            const ux = Math.cos(toward), uy = -Math.sin(toward);
+            const ux = Math.cos(toward), uy = g.flip(Math.sin(toward));
             const reach = gap + Math.min(w / Math.max(Math.abs(ux), 1e-6), h / Math.max(Math.abs(uy), 1e-6));
             p.x += ux * reach; p.y += uy * reach;
           }
@@ -149,8 +171,9 @@ const Diagram = (() => {
         el.style.transform = `translate(${best.x}px, ${best.y}px) translate(-50%, -50%)`;
       },
       /** position() -> world point; drag(point); key(dx, dy) for arrow keys; describe() -> {value, text};
-          `suggest` marks the point the interaction hint demonstrates */
-      handle({ name, color, min, max, position, drag, key, describe, suggest = false }) {
+          `suggest` marks the point the interaction hint demonstrates;
+          drop() -> world point where the point glides when it is let go */
+      handle({ name, color, min, max, position, drag, key, describe, drop, suggest = false }) {
         const el = document.createElement("button");
         el.type = "button";
         el.className = "handle";
@@ -162,7 +185,7 @@ const Diagram = (() => {
         let grip = null; // pointer offset from the point, so it doesn't jump on grab
         const pointer = (e) => {
           const r = host.getBoundingClientRect();
-          return { x: (e.clientX - r.left - g.ox) / g.unit, y: (g.oy - e.clientY + r.top) / g.unit };
+          return { x: (e.clientX - r.left - g.ox) / g.unit, y: g.flip(e.clientY - r.top - g.oy) / g.unit };
         };
         el.addEventListener("pointerdown", (e) => {
           if (e.button !== 0) return;
@@ -175,12 +198,25 @@ const Diagram = (() => {
           const m = pointer(e);
           drag({ x: m.x + grip.x, y: m.y + grip.y });
         });
-        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => { grip = null; });
+        for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => {
+          if (!grip) return;
+          grip = null;
+          if (!drop) return;
+          const from = position(), to = drop();
+          let part = reducedMotion ? 1 : 0;
+          const glide = () => {
+            if (grip) return; // grabbed again
+            part = Math.min(1, part + 0.12);
+            drag(part === 1 ? to : add(from, add(to, from, -1), smoothstep(part)));
+            if (part < 1) requestAnimationFrame(glide);
+          };
+          glide();
+        });
         el.addEventListener("keydown", (e) => {
           const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
           if (!step) return;
           e.preventDefault();
-          key(...step);
+          key(step[0], g.down ? -step[1] : step[1]);
         });
         // The site's interaction hint moves the point along with its hand.
         el.dataset.hint = "drag";
@@ -188,7 +224,7 @@ const Diagram = (() => {
         let rest = null;
         el.addEventListener("visualization-hint", ({ detail: { phase, dx, dy } }) => {
           if (phase === "start") rest = position();
-          if (phase === "move") drag({ x: rest.x + dx / g.unit, y: rest.y - dy / g.unit });
+          if (phase === "move") drag({ x: rest.x + dx / g.unit, y: rest.y + g.flip(dy) / g.unit });
         });
         handles.push({ el, position, describe });
         host.append(el);
@@ -198,9 +234,10 @@ const Diagram = (() => {
         const m = margin / g.unit, dx = p.x - other.x, dy = p.y - other.y;
         const away = polar(Math.atan2(dy, dx), Math.max(clearance / g.unit, Math.hypot(dx, dy)));
         const q = { x: other.x + away.x, y: other.y + away.y };
+        const top = g.flip(-g.oy) / g.unit, bottom = g.flip(g.height - g.oy) / g.unit;
         return {
           x: clamp(q.x, -g.ox / g.unit + m, (g.width - g.ox) / g.unit - m),
-          y: clamp(q.y, (g.oy - g.height) / g.unit + m, g.oy / g.unit - m),
+          y: clamp(q.y, Math.min(top, bottom) + m, Math.max(top, bottom) - m),
         };
       },
       redraw() {
@@ -362,8 +399,9 @@ const Diagram = (() => {
       terms        { key: { name, parts, formula, text } }, see explainer()
       formula      (term, value, point) -> markup. term(key, symbol) is a symbol that opens its explanation;
                    value(key, { color, widest }) is a cell showing values()[key]. `widest` is its longest text:
-                   the cell is always that wide, so nothing moves when the number changes. point(name) is
-                   a column vector of two such cells below 10, a minus hangs into the padding, for the values name + "x" and name + "y"
+                   the cell is always that wide, so nothing moves when the number changes. point(name, color, widest) is
+                   a column vector of two such cells, "0.00" wide by default; a minus hangs into the padding. It shows
+                   the values name + "x" and name + "y"
       values       () -> { key: text }
       verdict      () -> text of the line below the formula (optional)
       view, draw   see create(); draw(g, show, faded) gets the opacity of each part, and the values of `fades`
@@ -387,7 +425,7 @@ const Diagram = (() => {
     formulaEl.innerHTML = formula(
       (key, symbol) => `<button type="button" class="term" data-term="${key}" data-hint="tap" aria-pressed="false" aria-label="${terms[key].name}">${symbol.startsWith("<span") ? symbol : math.render(symbol)}</button>`,
       value,
-      (name, color = "") => math.column(value(name + "x", { widest: "0.00" }), value(name + "y", { widest: "0.00" }), color));
+      (name, color = "", widest = "0.00") => math.column(value(name + "x", { widest }), value(name + "y", { widest }), color));
     const outputs = formulaEl.querySelectorAll("[data-value]");
 
     const faded = Object.fromEntries(Object.keys(fades).map((key) => [key, 0]));
@@ -458,5 +496,65 @@ const Diagram = (() => {
     };
   }
 
-  return { scene, radiusControl, math, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format };
+  /** A grid of cells with (0, 0) in the top-left corner and y down. `columns` and `rows` may change later;
+      `extent` is the part of the plane to fit in the figure, and `margin` the pixels around it. */
+  function board({ columns, rows, origin = { x: 0, y: 0 }, extent = { left: 0, top: 0, right: columns, bottom: rows },
+    margin = { left: 24, top: 24, right: 24, bottom: 8 } }) {
+    const b = {
+      columns, rows,
+      /** Views of several boards in one figure come from the first one. */
+      view(w, h) {
+        const across = extent.right - extent.left, along = extent.bottom - extent.top;
+        const unit = Math.min((w - margin.left - margin.right) / across, (h - margin.top - margin.bottom) / along);
+        return {
+          unit, down: true,
+          ox: margin.left + (w - margin.left - margin.right - across * unit) / 2 - extent.left * unit,
+          oy: margin.top + (h - margin.top - margin.bottom - along * unit) / 2 - extent.top * unit,
+        };
+      },
+      cell: (p) => ({ x: Math.floor(p.x), y: Math.floor(p.y) }),
+      center: (cell) => ({ x: cell.x + 0.5, y: cell.y + 0.5 }),
+      has: (cell) => cell.x >= 0 && cell.y >= 0 && cell.x < b.columns && cell.y < b.rows,
+      keep: (p) => ({ x: clamp(p.x, 0.2, b.columns - 0.2), y: clamp(p.y, 0.2, b.rows - 0.2) }),
+      /** The lines, with numbers along the top and the left side; the numbers of the cell `at` stand out. */
+      draw(g, { at = null, numbers = true, colors = ["v", "a"], opacity = 1 } = {}) {
+        const place = (x, y) => add(origin, { x, y });
+        g.box(place(0, 0), place(b.columns, b.rows), "ink", { fill: 0.035, opacity });
+        const line = (p, q) => g.line(p, q, "line", 1.5, `stroke-linecap="square" opacity="${opacity}"`);
+        for (let x = 0; x <= b.columns; x++) line(place(x, 0), place(x, b.rows));
+        for (let y = 0; y <= b.rows; y++) line(place(0, y), place(b.columns, y));
+        if (!numbers) return;
+        for (let x = 0; x < b.columns; x++) g.text(place(x + 0.5, 0), x, { dy: -12, color: at?.x === x ? colors[0] : "dim", bold: at?.x === x, opacity });
+        for (let y = 0; y < b.rows; y++) g.text(place(0, y + 0.5), y, { dx: -12, color: at?.y === y ? colors[1] : "dim", bold: at?.y === y, opacity });
+      },
+      fill: (g, cell, color, options = {}) => g.box(add(origin, cell), add(origin, { x: cell.x + 1, y: cell.y + 1 }), color, { inset: 1.5, corner: 3, ...options }),
+      /** A thing that sits in a cell. It follows the pointer, and glides to the middle of its cell when let go.
+          `spot` is { point }; taken() -> the cells where it can't be left. */
+      addToken({ handle }, { spot, name, color, suggest = false, taken = () => [] }) {
+        const isFree = (cell) => b.has(cell) && !taken().some((other) => other.x === cell.x && other.y === cell.y);
+        handle({
+          name, color, suggest, min: 0, max: b.columns - 1, position: () => spot.point,
+          drag(p) { spot.point = b.keep(p); },
+          drop() {
+            let best = null, least = Infinity;
+            for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.columns; x++) {
+              const c = b.center({ x, y }), away = Math.hypot(c.x - spot.point.x, c.y - spot.point.y);
+              if (away < least && isFree({ x, y })) { best = c; least = away; }
+            }
+            return best;
+          },
+          key(x, y) {
+            const cell = add(b.cell(spot.point), { x, y });
+            if (isFree(cell)) spot.point = b.center(cell);
+          },
+          describe() { const cell = b.cell(spot.point); return { value: cell.x, text: `column ${cell.x}, row ${cell.y}` }; },
+        });
+      },
+    };
+    return b;
+  }
+
+  const integer = (x) => String(x).replace("-", "−");
+
+  return { scene, radiusControl, board, integer, math, ENEMY_RADIUS, PLAYER_RADIUS, add, clamp, wrapAngle, polar, format };
 })();

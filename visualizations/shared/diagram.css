@@ -55,7 +55,8 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
 .formula math > mo, .formula .sign, .formula .op { font-family: system-ui, sans-serif; font-weight: 500; }
 .formula .column { position: relative; display: inline-grid; justify-items: center; padding: 1px .82em; }
 .formula .column > * { display: grid; }
-.formula .column .value { position: relative; line-height: 1.25; }
+.formula .value.op { font-size: inherit; line-height: 1.1; }
+.formula .column .value { min-width: 0; position: relative; line-height: 1.25; }
 .formula .column .value > [data-value] { position: absolute; right: 0; } /* a minus hangs out to the left */
 .formula .column::before, .formula .column::after { content: ""; position: absolute; inset: 0 auto 0 0; width: .36em;
   border-left: 2px solid; border-radius: 100% 0 0 100% / 50%; }

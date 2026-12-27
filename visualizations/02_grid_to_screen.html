@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Grid to Screen</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, clamp, format, integer } = Diagram;
+      // World units are hundreds of pixels here: the figure is the screen, and the grid grows on it.
+      const COLUMNS = 5, ROWS = 3, SMALLEST = 32, LARGEST = 96, HUNDRED = 100;
+      const screen = board({ columns: COLUMNS, rows: ROWS });
+      const state = { p: { x: 2.5, y: 1.5 }, s: 64 };
+      const onScreen = (p) => ({ x: p.x * state.s / HUNDRED, y: p.y * state.s / HUNDRED });
+
+      const p = `<msub class="c-player"><mi>p</mi><mi>G</mi></msub>`, q = `<msub class="c-d"><mi>p</mi><mi>S</mi></msub>`, s = m.id("s", "c-v");
+      const TERMS = {
+        screen: { name: "Position on the screen", parts: ["screen"], formula: q + m.op("=") + p + m.op("·") + s,
+          text: `Where to draw it: how many pixels from the left and from the top of the screen.` },
+        grid: { name: "Position in the grid", parts: ["grid"], formula: p,
+          text: `The same place, measured in cells. It doesn't change when the cells get bigger.` },
+        times: { name: "Scaling", parts: ["screen", "grid", "size"], formula: p + m.op("·") + s,
+          text: `Both parts are multiplied by the same number, so the grid is stretched but keeps its shape.` },
+        size: { name: "Cell size", parts: ["size"], formula: s,
+          text: `How many pixels wide and high one cell is.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("screen", q) + m.render(m.op("=")) + term("grid", p) + term("times", m.op("·")) + term("size", s) +
+          point("s", "", "000") + m.render(m.op("=")) + point("g") + m.render(m.op("·")) + value("size", { widest: "00" }),
+        values() {
+          const at = onScreen(state.p);
+          return { sx: integer(Math.round(at.x * HUNDRED)), sy: integer(Math.round(at.y * HUNDRED)), gx: format(state.p.x), gy: format(state.p.y), size: integer(state.s) };
+        },
+        view: screen.view,
+        draw,
+        // The cells grow, and the point moves along with them.
+        intro(t) { state.s = Math.round(36 + 28 * t); },
+      });
+
+      function draw(g, show) {
+        const at = onScreen(state.p), size = state.s / HUNDRED;
+        g.box({ x: 0, y: 0 }, { x: COLUMNS, y: ROWS }, "ink", { fill: 0.03, stroke: 1.5, corner: 4 });
+        for (let x = 0; x <= COLUMNS; x++) g.text({ x, y: 0 }, x * HUNDRED, { dy: -12, opacity: 0.4 + 0.6 * show.screen });
+        for (let y = 1; y <= ROWS; y++) g.text({ x: 0, y }, y * HUNDRED, { dx: -13, size: 11, opacity: 0.4 + 0.6 * show.screen });
+        const line = (a, b) => g.line(onScreen(a), onScreen(b), "dim", 1.5, `opacity="${0.55 * show.grid}"`);
+        for (let x = 0; x <= COLUMNS; x++) line({ x, y: 0 }, { x, y: ROWS });
+        for (let y = 0; y <= ROWS; y++) line({ x: 0, y }, { x: COLUMNS, y });
+        g.box({ x: 0, y: 0 }, { x: size, y: size }, "v", { fill: 0.22, stroke: 2.5, opacity: show.size });
+        g.knob({ x: size, y: size }, { color: "v", opacity: show.size });
+        g.legs({ x: 0, y: 0 }, at, "d", 0.8 * show.screen);
+        g.disc(at, "player", { radius: 9, opacity: show.grid });
+
+        g.block(at, 11);
+        g.block({ x: size, y: size }, 8);
+        g.label("size", s, [{ at: { x: size / 2, y: size / 2 } }], { opacity: show.size });
+        g.label("p", q, [-0.8, 0.8, 2.4, -2.4].map((toward) => ({ at, toward, gap: 11 })), { opacity: show.screen });
+      }
+
+      /* Points */
+      const resize = (size) => { state.s = Math.round(clamp(size, SMALLEST, LARGEST)); };
+      const move = (p) => { state.p = { x: clamp(p.x, 0.2, COLUMNS), y: clamp(p.y, 0.2, ROWS) }; };
+      handle({
+        name: "Position", color: "player", min: 0, max: COLUMNS, position: () => onScreen(state.p),
+        drag: (p) => move({ x: p.x * HUNDRED / state.s, y: p.y * HUNDRED / state.s }), key: (x, y) => move(add(state.p, { x, y }, 0.1)),
+        describe: () => ({ value: state.p.x, text: `x ${format(state.p.x)}, y ${format(state.p.y)}` }),
+      });
+      handle({
+        name: "Cell size", color: "v", suggest: true, min: SMALLEST, max: LARGEST, position: () => ({ x: state.s / HUNDRED, y: state.s / HUNDRED }),
+        drag: (p) => resize((p.x + p.y) / 2 * HUNDRED), key: (x, y) => resize(state.s + (x + y) * 4),
+        describe: () => ({ value: state.s, text: `${state.s} pixels` }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

@@ -3,57 +3,93 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Distance-Limited Grid Raycast</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <title>Raycast with a Limit</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 18px; }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage compact">
-      <canvas id="canvas" aria-label="Interactive distance-limited grid raycast"></canvas>
-      <div class="viz-hint">Adjust Max Distance to see when the ray stops before reaching an obstacle</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <span class="viz-badge warn" id="badgeState">MAX DIST</span>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">maxDistance</span>
-          <input type="range" id="rngDist" min="1" max="6" step="1" value="2" />
-          <span class="viz-val" id="valDist">2 cells</span>
-        </div>
-        <div class="viz-group" id="dirButtons"></div>
-        <div class="viz-group">
-          <button type="button" class="viz-btn primary" id="btnPlay">Animate Ray</button>
-          <button type="button" class="viz-btn" id="btnStep">Step</button>
-          <button type="button" class="viz-btn" id="btnReset">Reset</button>
-        </div>
-      </div>
-      <div class="viz-readouts">
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Direction Vector dir</span>
-          <span class="viz-stat-v" id="outDir">(1, 0)</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Steps / Limit</span>
-          <span class="viz-stat-v" id="outStep">2 / 2 max</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">Raycast Result</span>
-          <span class="viz-stat-v" id="outResult">—</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
   <script src="./shared/canvas.js"></script>
-  <script src="./shared/grid-raycast.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
-    window.initGridRaycastScene({
-      mode: "distance",
-      cols: 7,
-      rows: 5,
-      player: { x: 1, y: 2 },
-      obstacles: [[5, 2], [1, 0], [4, 4]],
-      maxDist: 2,
-    });
+    (() => {
+      const { math: m, board, add, clamp, integer } = Diagram;
+      const COLUMNS = 8, ROWS = 3;
+      const grid = board({ columns: COLUMNS, rows: ROWS, margin: { left: 6, top: 30, right: 6, bottom: 6 } });
+      const start = { point: grid.center({ x: 1, y: 1 }) }, wall = { point: grid.center({ x: 6, y: 1 }) };
+      // limit: how far the ray may go, held anywhere between two cells; shown: how many steps it has made
+      const state = { limit: 4, shown: COLUMNS };
+      const most = () => COLUMNS - 1 - grid.cell(start.point).x;
+      const max = () => Math.round(clamp(state.limit, 1, most()));
+      function cast() {
+        const from = grid.cell(start.point), stop = grid.cell(wall.point), away = stop.y === from.y ? stop.x - from.x : 0;
+        const needed = away > 0 ? away : Infinity, steps = Math.min(needed, max(), Math.max(1, state.shown));
+        return { from, steps, hit: steps === needed, blocked: needed };
+      }
+
+      const distance = `<mtext class="c-v">distance</mtext>`, limit = `<mtext class="c-a">max</mtext>`;
+      const TERMS = {
+        distance: { name: "Distance", parts: ["path"], formula: distance,
+          text: `How many cells the ray has checked. It goes up by one with every step.` },
+        compare: { name: "Comparison", parts: ["path", "limit"], formula: distance + m.op("<") + limit,
+          text: `Only while this is true does the ray make another step. At the limit it stops, even if nothing was found.` },
+        limit: { name: "Limit", parts: ["limit"], formula: limit,
+          text: `The largest number of cells to check. For example, how far the player can move in one turn.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("distance", distance) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("limit", limit) +
+          value("distance", { widest: "0", color: "c-v" }) + value("sign", { widest: "<", color: "op" }) + value("max", { widest: "0", color: "c-a" }),
+        values() {
+          const { steps } = cast();
+          return { distance: integer(steps), sign: steps < max() ? "<" : "=", max: integer(max()) };
+        },
+        verdict() {
+          const { steps, hit } = cast();
+          return hit ? "Found the object within the limit." : steps === max() ? "Limit reached: nothing found." : "Nothing yet: one more step.";
+        },
+        view: grid.view,
+        draw,
+        intro(t) { state.shown = t === 1 ? COLUMNS : Math.ceil(t * 4); },
+      });
+
+      const limitPoint = () => ({ x: grid.cell(start.point).x + 1 + clamp(state.limit, 1, most()), y: 0 });
+      function draw(g, show) {
+        const { from, steps, hit } = cast(), middle = grid.center(from), size = Math.min(14, g.unit * 0.36), end = limitPoint();
+        grid.draw(g, { numbers: false });
+        g.box({ x: from.x + 1, y: 0 }, { x: end.x, y: ROWS }, "a", { fill: 0.1, opacity: show.limit });
+        for (let i = 1; i <= steps; i++) {
+          const c = add(from, { x: i, y: 0 }), last = hit && i === steps;
+          grid.fill(g, c, "v", { fill: last ? 0.45 : 0.24, stroke: last ? 3 : 0, opacity: show.path });
+          g.text(c, i, { dx: 9, dy: 9, size: 12, color: "v", bold: true, opacity: show.path });
+        }
+        g.box(add(wall.point, { x: -0.3, y: -0.3 }), add(wall.point, { x: 0.3, y: 0.3 }), "enemy", { fill: 1, corner: 5 });
+        g.arrow(middle, add(middle, { x: steps, y: 0 }), "v", { width: 3, opacity: show.path });
+        g.disc(start.point, "player", { radius: size });
+        g.line({ x: end.x, y: 0 }, { x: end.x, y: ROWS }, "a", 3, `opacity="${show.limit}"`);
+        g.arrow({ x: from.x + 1, y: 0 }, { x: end.x, y: 0 }, "a", { width: 3, gap: 7, opacity: show.limit });
+        g.knob(end, { color: "a", opacity: show.limit });
+        g.label("max", limit, [{ at: { x: (from.x + 1 + end.x) / 2, y: 0 }, toward: -Math.PI / 2, gap: 5 }], { opacity: show.limit });
+      }
+
+      /* Points */
+      // The ray goes to the right, so the start leaves room for a step there.
+      const lastColumn = Array.from({ length: ROWS }, (_, y) => ({ x: COLUMNS - 1, y }));
+      grid.addToken(scene, { spot: wall, name: "Object", color: "enemy", taken: () => [grid.cell(start.point)] });
+      grid.addToken({ handle: (options) => scene.handle({ ...options, drag: (p) => options.drag({ x: Math.min(p.x, COLUMNS - 1.2), y: p.y }) }) },
+        { spot: start, name: "Start", color: "player", taken: () => [grid.cell(wall.point), ...lastColumn] });
+      scene.handle({
+        name: "Limit", color: "a", suggest: true, min: 1, max: COLUMNS - 1, position: limitPoint,
+        drag(p) { state.limit = clamp(p.x - grid.cell(start.point).x - 1, 1, most()); },
+        drop: () => ({ x: grid.cell(start.point).x + 1 + max(), y: 0 }),
+        key(x, y) { state.limit = clamp(max() + (x || -y), 1, most()); },
+        describe: () => ({ value: max(), text: `${max()} cells` }),
+      });
+      scene.start();
+    })();
   </script>
 </body>
 </html>

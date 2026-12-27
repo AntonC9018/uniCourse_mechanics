@@ -50,21 +50,15 @@ which you might never use.
 
 When equally sized cells are arranged one next to the other, without gaps, it's called a grid. 
 
-<!-- <visualization src="02_grid_basics.html" title="2D Grid & Screen Space Scaling"> -->
-
-[▶ 2D Grid & Screen Space Scaling (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-cells-coordinates)
-
-<!-- </visualization> -->
-
 Each cell has a coordinate.
 In 2d games the top-left cell usually has coordinates $` x=0, y=0 `$, 
 with $` x `$ growing to the right, and $` y `$ growing downwards.
 The size of a cell is usually exactly $` 1 `$.
 This makes it easy to know the coordinates of any one cell.
 
-<!-- <visualization src="02_grid_coords.html" title="Grid Coordinates & Floor Snapping"> -->
+<!-- <visualization src="02_grid_basics.html" title="Cell Coordinates"> -->
 
-[▶ Grid Coordinates & Floor Snapping (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-cells-coordinates)
+[▶ Cell Coordinates (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-cells-coordinates)
 
 <!-- </visualization> -->
 
@@ -93,7 +87,7 @@ It works just like in grid space, the only difference is that
 
 Since the data in the program is stored in grid space,
 while the rendering happens in screen space,
-the programmer has to **manually map coordinates from grid space to world space**.
+the programmer has to **manually map coordinates from grid space to screen space**.
 
 Luckily, it's very easy to implement in this setup, because the coordinates start 
 at the same point and the axes are not reversed.
@@ -104,6 +98,12 @@ $` p_{S} = p_{G} * s `$, where:
 - $` p_{S} `$ are the screen coordinates;
 - $` p_{G} `$ are the grid coordinates;
 - $` s `$ is the scaling factor — how many pixels should a cell be wide.
+
+<!-- <visualization src="02_grid_to_screen.html" title="Grid to Screen"> -->
+
+[▶ Grid to Screen (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#coordinate-systems-in-minimal-frameworks)
+
+<!-- </visualization> -->
 
 ### World coordinates in Unity
 
@@ -138,9 +138,9 @@ Note that the cells are usually set to start at their top-left corner.
 That is **position $` x=0, y=0 `$ in grid space is the position of the top-left 
 corner of the top-left cell**. The cell **starts** at $` 0,0 `$ but keeps going until $` 1,1 `$
 
-<!-- <visualization src="02_grid_world_space.html" title="Grid Space to World Space Mapping"> -->
+<!-- <visualization src="02_grid_world_space.html" title="Grid to World"> -->
 
-[▶ Grid Space to World Space Mapping (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-to-world)
+[▶ Grid to World (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#grid-to-world)
 
 <!-- </visualization> -->
 
@@ -190,7 +190,6 @@ It does not restore the `z`,
 because it's not possible with projections,
 which deliberately discards information.
 But the `z` may be ignored, because we only care about the 2D coordinates.
-
 
 ## Unity setup
 
@@ -436,13 +435,14 @@ Let's recall the basic facts about a cell:
 - The cell coordinates are the coordinates of its top-left corner;
 - Cell with coordinates $` x, y `$ continues until $` x + 1, y + 1 `$ (its bottom-right corner).
 
-By using the fact that the cell contains all points from its $` x, y `$ to $` x + 1, y + 1 `$,
-it's easy to determine the $` x, y `$ having any point from the range —
-just round it down each of its coordinates (the `floor` function).
-This is going to effectively **snap** any position to its closest cell.
+So to find the cell of any point,
+just round down each of the point's coordinates (the `floor` function).
 
-Here's an illustration:
-![](images/cell_example.png)
+<!-- <visualization src="02_grid_coords.html" title="From a Point to Its Cell"> -->
+
+[▶ From a Point to Its Cell (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#finding-the-cell-coordinates-from-any-point-in-grid-space)
+
+<!-- </visualization> -->
 
 ### Finding the coordinate of the center of the cell
 
@@ -450,6 +450,12 @@ In order to find the center of a cell,
 we just need to add the half-size vector to its top-left position,
 in grid space.
 The half size vector is $` \frac{1}{2}, \frac{1}{2} `$.
+
+<!-- <visualization src="02_cell_center.html" title="Center of a Cell"> -->
+
+[▶ Center of a Cell (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#finding-the-coordinate-of-the-center-of-the-cell)
+
+<!-- </visualization> -->
 
 However, if your goal is to do this in world space 
 using the idea of flipping the $`y`$ by this formula $` y_W = h - y_G - 1 `$, 
@@ -491,6 +497,12 @@ which has the position of $` w, h `$.
 So the formula that comes out is:
 $` x >= 0 `$ and $` x < w `$ and $` y >= 0 `$ and $` y < h `$.
 
+<!-- <visualization src="02_off_grid.html" title="Is the Point on the Grid?"> -->
+
+[▶ Is the Point on the Grid? (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#checking-if-a-point-is-off-grid)
+
+<!-- </visualization> -->
+
 You can also simplify this somewhat and work with integers 
 (cell coordinates, rather than just grid coordinates),
 by snapping to the start of the cell beforehand.
@@ -506,6 +518,12 @@ If you also want the diagonals,
 you have all combinations of $` -1 `$, $` 1 `$ and $` 0 `$ available for 8
 total offset vectors.
 
+<!-- <visualization src="02_neighbors.html" title="Neighbouring Cells"> -->
+
+[▶ Neighbouring Cells (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#cells-adjacent-to-a-cell)
+
+<!-- </visualization> -->
+
 ### Overlap checks 
 
 Suppose the cells may only be occupied by a single object at a time.
@@ -516,6 +534,12 @@ How do you check if a cell is occupied?
 <summary>Answer</summary>
 
 Just check if there is an object whose position is the cell you're trying to occupy.
+
+<!-- <visualization src="02_occupied.html" title="Is the Cell Occupied?"> -->
+
+[▶ Is the Cell Occupied? (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#overlap-checks)
+
+<!-- </visualization> -->
 
 If the objects are stored in a list, the easiest way would be to go through the list
 and try to find the position among the objects.
@@ -561,15 +585,9 @@ so we'll focus on those.
 
 The idea is to check each consecutive cell in a straight line.
 
-<!-- <visualization src="02_raycast_orthogonal.html" title="Orthogonal Grid Raycast"> -->
+<!-- <visualization src="02_raycast.html" title="Raycast on a Grid"> -->
 
-[▶ Orthogonal Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
-
-<!-- </visualization> -->
-
-<!-- <visualization src="02_raycast_diagonal.html" title="Diagonal Grid Raycast"> -->
-
-[▶ Diagonal Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
+[▶ Raycast on a Grid (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
 
 <!-- </visualization> -->
 
@@ -630,9 +648,9 @@ static (Obj Object, IntVector2 Position)? Raycast(
 
 Only check a limited number of consecutive cells.
 
-<!-- <visualization src="02_raycast_distance.html" title="Distance-Limited Grid Raycast"> -->
+<!-- <visualization src="02_raycast_distance.html" title="Raycast with a Limit"> -->
 
-[▶ Distance-Limited Grid Raycast (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
+[▶ Raycast with a Limit (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#raycasts)
 
 <!-- </visualization> -->
 
@@ -725,6 +743,12 @@ cell contains **at that cell's coordinates** in the array.
 Looking up into the array is then extremely efficient,
 requiring just two simple indexing operations and a null check.
 
+<!-- <visualization src="02_uniform_grid.html" title="Uniform Grid"> -->
+
+[▶ Uniform Grid (interactive visualization on the course site)](https://collisions.curmanschii.top/en/grid/theory/#uniform-grid)
+
+<!-- </visualization> -->
+
 Building such a grid would require going through each object once,
 but once it's built, any future collision check becomes basically free.
 
@@ -751,7 +775,7 @@ Obj? GetObjectAt(IntVector2 position)
 ```
 
 If in your game objects can overlap,
-you may use a list insted of a single object per cell.
+you may use a list instead of a single object per cell.
 
 > Spatial hashes can also be used to implement what's called the **broad phase**,
 > which I'll explain when we'll study non-grid 2D physics.

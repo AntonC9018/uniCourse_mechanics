@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Is the Cell Occupied?</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 14px; }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, clamp, integer } = Diagram;
+      const COLUMNS = 6, ROWS = 3;
+      const grid = board({ columns: COLUMNS, rows: ROWS, extent: { left: 0, top: 0, right: COLUMNS, bottom: ROWS + 1.35 } });
+      const OBJECTS = [{ x: 1, y: 0 }, { x: 4, y: 2 }, { x: 5, y: 0 }, { x: 0, y: 2 }, { x: 3, y: 1 }].map((at, i) => ({ at, letter: "ABCDE"[i] }));
+      // walk: how many objects have been compared so far, up to the last one needed
+      const state = { point: grid.center({ x: 3, y: 1 }), walk: OBJECTS.length };
+      const cell = () => grid.cell(state.point);
+      function solve() {
+        const c = cell(), found = OBJECTS.findIndex(({ at }) => at.x === c.x && at.y === c.y);
+        const checks = Math.min(found < 0 ? OBJECTS.length : found + 1, Math.max(1, Math.ceil(state.walk)));
+        return { checks, hit: found >= 0 && checks === found + 1 };
+      }
+
+      const position = `<mtext>position</mtext>`, name = `<mtext class="c-d">cell</mtext>`;
+      const TERMS = {
+        object: { name: "Position of an object", parts: ["objects"], formula: position,
+          text: `The cell that the object is in. The objects are taken from the list one at a time.` },
+        compare: { name: "Comparison", parts: ["objects", "cell"], formula: position + m.op("=") + name,
+          text: `If both parts are equal, the cell is occupied and the search ends. Otherwise, try the next object.` },
+        cell: { name: "Cell", parts: ["cell"], formula: name,
+          text: `The cell you want to use. If it is free, you only know that after going through the whole list.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) =>
+          term("object", position) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("cell", name) +
+          point("o", "", "0") + value("sign", { color: "op", widest: "≠" }) + point("c", "c-d", "0"),
+        values() {
+          const { checks, hit } = solve(), { at } = OBJECTS[checks - 1], c = cell();
+          return { sign: hit ? "=" : "≠", ox: integer(at.x), oy: integer(at.y), cx: integer(c.x), cy: integer(c.y) };
+        },
+        verdict() {
+          const { checks, hit } = solve();
+          return hit ? `Occupied by ${OBJECTS[checks - 1].letter}. Comparisons made: ${checks}.` : `No object here. Comparisons made: ${checks}.`;
+        },
+        view: grid.view,
+        draw,
+        fades: { hit: () => solve().hit },
+        // The list is searched from the start.
+        intro(t) { state.walk = OBJECTS.length * t; },
+      });
+
+      function draw(g, show, { hit }) {
+        const { checks } = solve(), c = cell(), now = OBJECTS[checks - 1];
+        grid.draw(g, { at: c, colors: ["d", "d"] });
+        grid.fill(g, c, "d", { fill: 0.25, stroke: 2.5, opacity: show.cell });
+        const size = Math.min(12, g.unit * 0.3), step = COLUMNS / OBJECTS.length, top = ROWS + 0.4, bottom = ROWS + 1.3;
+        OBJECTS.forEach(({ at, letter }, i) => {
+          const tried = i < checks, last = i === checks - 1, middle = (i + 0.5) * step, opacity = (tried ? 1 : 0.45) * show.objects;
+          g.disc(grid.center(at), "enemy", { radius: size, text: letter, opacity });
+          g.box({ x: i * step + 0.06, y: top }, { x: (i + 1) * step - 0.06, y: bottom }, last ? (hit > 0.5 ? "player" : "v") : "enemy",
+            { fill: last ? 0.25 : 0.1, stroke: tried ? 2 : 1, corner: 6, opacity });
+          g.text({ x: middle, y: (top + bottom) / 2 }, letter, { dx: -g.unit * 0.33, color: "enemy", size: size * 1.2, italic: true, opacity });
+          g.text({ x: middle, y: (top + bottom) / 2 }, `${at.x}, ${at.y}`, { dx: g.unit * 0.16, color: "ink", size: size * 1.1, opacity });
+        });
+        const from = grid.center(now.at), to = { x: (checks - 0.5) * step, y: top };
+        g.line(from, to, hit > 0.5 ? "player" : "v", 2, `stroke-dasharray="4 4" opacity="${show.objects}"`);
+        g.add(`<circle cx="${g.toPixel(state.point).x}" cy="${g.toPixel(state.point).y}" r="${size + 5}" fill="none" stroke="var(--d)" stroke-width="3" opacity="${show.cell}"/>`);
+      }
+
+      grid.addToken(scene, { spot: state, name: "Cell to check", color: "d", suggest: true });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Is the Point on the Grid?</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula .equation { grid-template-columns: repeat(6, auto); }
+  </style>
+</head>
+<body>
+  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/canvas.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, clamp, format, integer } = Diagram;
+      const MOST = { x: 6, y: 4 }, LEAST = { x: 2, y: 2 }, AROUND = 1.1;
+      const grid = board({ columns: 5, rows: 3, extent: { left: -AROUND, top: -AROUND, right: MOST.x + AROUND, bottom: MOST.y + AROUND / 2 }, margin: { left: 0, top: 0, right: 0, bottom: 0 } });
+      // corner: where the bottom-right corner is held; the grid has the nearest whole size
+      const state = { P: { x: 3.4, y: 1.7 }, corner: { x: 5, y: 3 } };
+      const inX = () => state.P.x >= 0 && state.P.x < grid.columns, inY = () => state.P.y >= 0 && state.P.y < grid.rows;
+
+      const x = m.id("x", "c-player"), y = m.id("y", "c-player"), w = m.id("w", "c-v"), h = m.id("h", "c-a"), zero = "<mn>0</mn>";
+      const TERMS = {
+        x: { name: "Check of x", parts: ["x"], formula: zero + m.op("≤") + x + m.op("<") + w,
+          text: `The point isn't left of the grid, and isn't right of it. Anywhere in the orange band is fine.` },
+        w: { name: "Width w", parts: ["x"], formula: w,
+          text: `How many columns there are. The last cell ends at ${m.render(w)}, so the point must be before it: less, not equal.` },
+        y: { name: "Check of y", parts: ["y"], formula: zero + m.op("≤") + y + m.op("<") + h,
+          text: `The same for up and down, without looking at x. The point is on the grid when both checks pass.` },
+        h: { name: "Height h", parts: ["y"], formula: h,
+          text: `How many rows there are.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula(term, value) {
+          const check = (key, symbol, size, sizeSymbol, color) => `<div class="equation">
+            ${m.render(zero)}${m.render(m.op("≤"))}${term(key, symbol)}${m.render(m.op("<"))}${term(size, sizeSymbol)}<span></span>
+            ${value(key + "zero", { widest: "0" })}${value(key + "0", { widest: "≤", color: "op" })}${value(key, { widest: "−0.00", color: "c-player" })}${value(key + "1", { widest: "≥", color: "op" })}${value(size, { widest: "0", color })}
+            ${value(key + "ok", { widest: "✓", color: "op" })}</div>`;
+          return check("x", x, "w", w, "c-v") + check("y", y, "h", h, "c-a");
+        },
+        values() {
+          const { P: p } = state, low = (v) => (v >= 0 ? "≤" : ">"), high = (v, end) => (v < end ? "<" : "≥");
+          return { xzero: "0", yzero: "0", x: format(p.x), x0: low(p.x), x1: high(p.x, grid.columns), w: integer(grid.columns), xok: inX() ? "✓" : "✗",
+            y: format(p.y), y0: low(p.y), y1: high(p.y, grid.rows), h: integer(grid.rows), yok: inY() ? "✓" : "✗" };
+        },
+        verdict: () => inX() && inY() ? "Both checks pass: on the grid." : inX() || inY() ? "One check fails: off the grid." : "Both checks fail: off the grid.",
+        view: grid.view,
+        draw,
+        fades: { x: inX, y: inY },
+        // The point comes in from the right.
+        intro(t) { state.P = { x: 6.4 - 3 * t, y: 1.7 }; },
+      });
+
+      function draw(g, show, { x: passX, y: passY }) {
+        const { P: p, corner } = state, w0 = grid.columns, h0 = grid.rows, far = 30;
+        g.box({ x: 0, y: -far }, { x: w0, y: far }, "v", { fill: 0.08 + 0.12 * passX, opacity: show.x });
+        g.box({ x: -far, y: 0 }, { x: far, y: h0 }, "a", { fill: 0.08 + 0.12 * passY, opacity: show.y });
+        grid.draw(g, { numbers: false });
+        const edge = (a, b, color, opacity) => g.line(a, b, color, 2, `stroke-dasharray="6 5" opacity="${opacity}"`);
+        for (const at of [0, w0]) edge({ x: at, y: -far }, { x: at, y: far }, "v", show.x);
+        for (const at of [0, h0]) edge({ x: -far, y: at }, { x: far, y: at }, "a", show.y);
+        g.text({ x: 0, y: -0.62 }, "0", { dx: -10, color: "v", size: 15, opacity: show.x });
+        g.text({ x: -0.62, y: 0 }, "0", { dy: 11, color: "a", size: 15, opacity: show.y });
+        g.knob(corner, { color: "ink" });
+        g.player(p, { ring: Math.min(passX, passY) });
+        g.label("w", w, [{ at: { x: w0, y: -0.62 }, toward: 0, gap: 5 }], { opacity: show.x });
+        g.label("h", h, [{ at: { x: -0.62, y: h0 }, toward: Math.PI / 2, gap: 4 }], { opacity: show.y });
+      }
+
+      /* Points */
+      const move = (p) => { state.P = figure.keepInside(p, { margin: 20, clearance: 0 }); };
+      const resize = (p) => {
+        state.corner = { x: clamp(p.x, LEAST.x, MOST.x), y: clamp(p.y, LEAST.y, MOST.y) };
+        grid.columns = Math.round(state.corner.x);
+        grid.rows = Math.round(state.corner.y);
+      };
+      handle({
+        name: "Grid size", color: "ink", min: LEAST.x, max: MOST.x, position: () => state.corner,
+        drag: resize, drop: () => ({ x: grid.columns, y: grid.rows }), key: (x, y) => resize({ x: grid.columns + x, y: grid.rows + y }),
+        describe: () => ({ value: grid.columns, text: `${grid.columns} by ${grid.rows}` }),
+      });
+      handle({
+        name: "Point", color: "player", suggest: true, min: -2, max: MOST.x + 2, position: () => state.P,
+        drag: move, key: (x, y) => move(add(state.P, { x, y }, 0.1)),
+        describe: () => ({ value: state.P.x, text: `x ${format(state.P.x)}, y ${format(state.P.y)}` }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

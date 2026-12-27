@@ -39,6 +39,8 @@ Keep the asset links literal, because the site hashes them, and keep this script
 - `drag`, `key` and `intro` only change the state. The builder redraws and stops the intro.
 - Call `start()` last: it draws the first frame, so everything `draw` uses must exist by then.
 - For a circle with a draggable radius, use `Diagram.radiusControl()`; `01_speed_cap.html` has one.
+- For a grid of cells, use `Diagram.board()`: y grows down, and `addToken()` adds things that sit in
+  a cell. `02_grid_basics.html` has both.
 - Scene-specific layout goes in a `<style>` in the head. Reference each scene from a lesson.
 - Give the handle worth trying first `suggest: true`: the site shows new readers how to drag it.
 
@@ -49,6 +51,6 @@ npm ci --prefix course_maintenance/renderer   # once; brings Playwright
 node visualizations/tests/check-scenes.mjs    # or add part of a scene's name
 ```
 
-It finds every scene that uses `Diagram.scene()`, drags all its points at laptop and phone sizes,
+It finds every scene that uses `diagram.js`, drags all its points at laptop and phone sizes,
 and fails when the layout moves, a point can't be reached, or something doesn't fit. CI runs it too.
 `CHROMIUM` sets the browser to use, `PLAYWRIGHT_FROM` a folder that already has Playwright installed.
