@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dot Product Enemy Detection</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage tall">
+      <canvas id="canvas" aria-label="Dot product angle detection visualization"></canvas>
+      <div class="viz-hint">Drag Player P or the blue d̂ handle to test cos(α) ≥ cos(β/2)</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <span class="viz-badge alert" id="badgeStatus">DETECTED</span>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">FOV Angle β</span>
+          <input type="range" id="rngBeta" min="20" max="160" step="2" value="70" />
+          <span class="viz-val" id="valBeta">70°</span>
+        </div>
+        <button type="button" class="viz-btn" id="btnReset">Reset</button>
+      </div>
+      <div class="viz-formula" id="outFormula">cos(α) = (d̂ · v) / |v| = 0.94 ≥ cos(35°) = 0.82 → IN CONE</div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Look d̂ (|d̂|=1)</span>
+          <span class="viz-stat-v" id="outD">(0.00, 1.00)</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">v = P − E</span>
+          <span class="viz-stat-v" id="outV">(0.90, 2.40)</span>
+        </div>
+        <div class="viz-stat purple">
+          <span class="viz-stat-k">Dot d̂ · v</span>
+          <span class="viz-stat-v" id="outDot">2.40</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">cos(α) vs cos(β/2)</span>
+          <span class="viz-stat-v" id="outCos">0.94 vs 0.82</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const badgeStatus = document.getElementById("badgeStatus");
+      const rngBeta = document.getElementById("rngBeta");
+      const valBeta = document.getElementById("valBeta");
+      const btnReset = document.getElementById("btnReset");
+      const outFormula = document.getElementById("outFormula");
+      const outD = document.getElementById("outD");
+      const outV = document.getElementById("outV");
+      const outDot = document.getElementById("outDot");
+      const outCos = document.getElementById("outCos");
+
+      let lookAngle = Math.PI / 2;
+      let player = { x: 0.9, y: 2.3 };
+      let betaDeg = 70;
+      let dragTarget = null; // "player" | "look"
+      let hoverTarget = null;
+
+      function getView(w, h) {
+        const gaugeH = 54;
+        const plotH = h - gaugeH;
+        const scale = Math.min(w / 10.5, plotH / 7.2);
+        return { ox: w * 0.5, oy: plotH * 0.62, scale, plotH, gaugeH };
+      }
+
+      function worldToScreen(wx, wy, view) {
+        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      }
+
+      function screenToWorld(sx, sy, view) {
+        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
+      }
+
+      function calc() {
+        const dx = Math.cos(lookAngle);
+        const dy = Math.sin(lookAngle);
+        const vx = player.x;
+        const vy = player.y;
+        const vLen = Math.hypot(vx, vy);
+        const dot = dx * vx + dy * vy;
+        const cosAlpha = vLen > 1e-6 ? Math.max(-1, Math.min(1, dot / vLen)) : 1;
+        const alphaDeg = (Math.acos(cosAlpha) * 180) / Math.PI;
+        const halfBeta = betaDeg / 2;
+        const threshold = Math.cos((halfBeta * Math.PI) / 180);
+        const detected = vLen > 0.05 && cosAlpha >= threshold - 1e-9;
+        return { dx, dy, vx, vy, vLen, dot, cosAlpha, alphaDeg, halfBeta, threshold, detected };
+      }
+
+      function syncUI() {
+        const c = calc();
+        valBeta.textContent = `${betaDeg}°`;
+        outD.textContent = `(${V.fmt(c.dx)}, ${V.fmt(c.dy)})`;
+        outV.textContent = `(${V.fmt(c.vx)}, ${V.fmt(c.vy)})  |v|=${V.fmt(c.vLen)}`;
+        outDot.textContent = V.fmt(c.dot);
+        outCos.textContent = `${V.fmt(c.cosAlpha)} vs ${V.fmt(c.threshold)}`;
+        outFormula.textContent =
+          `cos(α) = (d̂ · v) / |v| = ${V.fmt(c.dot)} / ${V.fmt(c.vLen)} = ${V.fmt(c.cosAlpha)} ` +
+          `${c.detected ? "≥" : "<"} cos(${V.fmt(c.halfBeta, 0)}°) = ${V.fmt(c.threshold)}  →  ` +
+          `${c.detected ? "DETECTED" : "OUTSIDE CONE"}`;
+
+        badgeStatus.className = c.detected ? "viz-badge alert" : "viz-badge ok";
+        badgeStatus.textContent = c.detected ? `DETECTED (α=${V.fmt(c.alphaDeg, 1)}°)` : `HIDDEN (α=${V.fmt(c.alphaDeg, 1)}°)`;
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const view = getView(w, h);
+        const c = calc();
+
+        // Clip main plot above gauge bar
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, view.plotH);
+        ctx.clip();
+
+        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, view.plotH, P, { labels: false });
+
+        const o = worldToScreen(0, 0, view);
+        const dPt = worldToScreen(c.dx * 1.8, c.dy * 1.8, view);
+        const dUnitPt = worldToScreen(c.dx, c.dy, view);
+        const pPt = worldToScreen(player.x, player.y, view);
+        const vUnitPt = c.vLen > 1e-6 ? worldToScreen(c.vx / c.vLen, c.vy / c.vLen, view) : o;
+        const projPt = worldToScreen(c.dx * c.cosAlpha, c.dy * c.cosAlpha, view);
+
+        const halfRad = (betaDeg * Math.PI) / 360;
+        const canvasLook = -lookAngle;
+
+        // FOV cone
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y);
+        ctx.arc(o.x, o.y, Math.max(w, h), canvasLook - halfRad, canvasLook + halfRad);
+        ctx.closePath();
+        ctx.fillStyle = c.detected ? P.orange : P.amber;
+        ctx.globalAlpha = c.detected ? 0.24 : 0.12;
+        ctx.fill();
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = P.amber;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.restore();
+
+        // Unit circle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, view.scale, 0, Math.PI * 2);
+        ctx.strokeStyle = P.textMuted;
+        ctx.globalAlpha = 0.3;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.restore();
+
+        // Projection drop line from v̂ onto d̂ line (shows cos(α) geometrically!)
+        if (c.vLen > 0.1) {
+          ctx.save();
+          ctx.strokeStyle = P.purple;
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(o.x, o.y);
+          ctx.lineTo(projPt.x, projPt.y);
+          ctx.stroke();
+
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(vUnitPt.x, vUnitPt.y);
+          ctx.lineTo(projPt.x, projPt.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Angle arc α between d̂ and v
+        if (c.vLen > 0.15) {
+          const vAngle = Math.atan2(c.vy, c.vx);
+          let diff = vAngle - lookAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const arcR = view.scale * 0.65;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, arcR, -lookAngle, -(lookAngle + diff), diff > 0);
+          ctx.strokeStyle = P.cyan;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          const midA = lookAngle + diff * 0.5;
+          const labelPt = worldToScreen(Math.cos(midA) * 0.92, Math.sin(midA) * 0.92, view);
+          V.drawBadge(ctx, `α=${V.fmt(c.alphaDeg, 0)}°`, labelPt.x, labelPt.y, { color: P.cyan });
+          ctx.restore();
+        }
+
+        // Vector v = P - E
+        V.drawArrow(ctx, o.x, o.y, pPt.x, pPt.y, {
+          color: P.amber,
+          width: 3.2,
+          label: "v = P − E",
+          labelSide: 1,
+          labelOffset: 24,
+          labelT: 0.62,
+        });
+
+        // Normalized v̂ marker on unit circle
+        if (c.vLen > 0.15) {
+          ctx.fillStyle = P.amber;
+          ctx.beginPath();
+          ctx.arc(vUnitPt.x, vUnitPt.y, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Unit look vector d̂
+        V.drawArrow(ctx, o.x, o.y, dUnitPt.x, dUnitPt.y, {
+          color: P.blue,
+          width: 3.8,
+          label: "d̂",
+          labelSide: -1,
+          labelOffset: 20,
+          labelT: 0.58,
+        });
+
+        // Subtle extension to aim drag handle
+        ctx.save();
+        ctx.strokeStyle = P.blue;
+        ctx.globalAlpha = 0.4;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(dUnitPt.x, dUnitPt.y);
+        ctx.lineTo(dPt.x, dPt.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Enemy E at origin
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 12, 0, Math.PI * 2);
+        ctx.fillStyle = P.red;
+        ctx.fill();
+        ctx.strokeStyle = P.handleRing;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("E", o.x, o.y + 0.5);
+        ctx.restore();
+
+        // Aim handle
+        V.drawHandle(ctx, dPt.x, dPt.y, {
+          color: P.blue,
+          radius: 6.5,
+          hover: hoverTarget === "look",
+          active: dragTarget === "look",
+        });
+
+        // Player P handle
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pPt.x, pPt.y, 12, 0, Math.PI * 2);
+        ctx.fillStyle = c.detected ? P.orange : P.green;
+        ctx.fill();
+        ctx.lineWidth = dragTarget === "player" || hoverTarget === "player" ? 3 : 2;
+        ctx.strokeStyle = P.handleRing;
+        ctx.stroke();
+        ctx.fillStyle = "#0b1220";
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("P", pPt.x, pPt.y + 0.5);
+        ctx.restore();
+
+        ctx.restore(); // end plot clip
+
+        // Bottom cosine number-line gauge [-1 .. +1]
+        const gy = view.plotH;
+        ctx.save();
+        ctx.fillStyle = P.surface;
+        ctx.fillRect(0, gy, w, view.gaugeH);
+        ctx.strokeStyle = P.gridMajor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+
+        const pad = 42;
+        const barW = Math.max(120, w - pad * 2);
+        const barY = gy + 30;
+        const mapCos = (v) => pad + ((v + 1) / 2) * barW;
+
+        // Track
+        ctx.fillStyle = P.surface2;
+        ctx.beginPath();
+        ctx.roundRect(pad, barY - 5, barW, 10, 5);
+        ctx.fill();
+
+        // Detection zone [threshold .. 1]
+        const tx = mapCos(c.threshold);
+        ctx.fillStyle = c.detected ? P.orange : P.amber;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.roundRect(tx, barY - 5, pad + barW - tx, 10, [0, 5, 5, 0]);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Tick labels -1, 0, +1
+        ctx.fillStyle = P.textMuted;
+        ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        for (const tv of [-1, 0, 1]) {
+          const x = mapCos(tv);
+          ctx.fillText(tv === 1 ? "+1" : String(tv), x, barY + 8);
+        }
+
+        // Threshold marker
+        ctx.strokeStyle = P.amber;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx, barY - 10);
+        ctx.lineTo(tx, barY + 10);
+        ctx.stroke();
+        ctx.fillStyle = P.amber;
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`cos(β/2)=${V.fmt(c.threshold)}`, Math.min(w - 58, Math.max(58, tx)), barY - 11);
+
+        // Current cos(α) marker
+        const cx = mapCos(c.cosAlpha);
+        ctx.beginPath();
+        ctx.arc(cx, barY, 7, 0, Math.PI * 2);
+        ctx.fillStyle = c.detected ? P.orange : P.cyan;
+        ctx.fill();
+        ctx.strokeStyle = P.handleRing;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      function hitTest(pos) {
+        const view = getView(stage.width, stage.height);
+        const pPt = worldToScreen(player.x, player.y, view);
+        const dPt = worldToScreen(Math.cos(lookAngle) * 1.8, Math.sin(lookAngle) * 1.8, view);
+        if (Math.hypot(pos.x - pPt.x, pos.y - pPt.y) <= 22) return "player";
+        if (Math.hypot(pos.x - dPt.x, pos.y - dPt.y) <= 22) return "look";
+        return null;
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const view = getView(stage.width, stage.height);
+          if (pos.y > view.plotH) return false;
+          const hit = hitTest(pos);
+          if (hit) {
+            dragTarget = hit;
+          } else {
+            dragTarget = "player";
+            const wp = screenToWorld(pos.x, pos.y, view);
+            player.x = wp.x;
+            player.y = wp.y;
+          }
+          canvas.style.cursor = "grabbing";
+          syncUI();
+          stage.redraw();
+          return true;
+        },
+        onDrag(pos) {
+          const view = getView(stage.width, stage.height);
+          const wp = screenToWorld(pos.x, Math.min(view.plotH - 6, pos.y), view);
+          if (dragTarget === "player") {
+            player.x = Math.max(-4.6, Math.min(4.6, wp.x));
+            player.y = Math.max(-2.6, Math.min(3.5, wp.y));
+          } else if (dragTarget === "look") {
+            lookAngle = Math.atan2(wp.y, wp.x);
+          }
+          syncUI();
+          stage.redraw();
+        },
+        onUp() {
+          dragTarget = null;
+          canvas.style.cursor = hoverTarget ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          const hit = hitTest(pos);
+          if (hit !== hoverTarget) {
+            hoverTarget = hit;
+            canvas.style.cursor = hit ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hoverTarget = null;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      rngBeta.addEventListener("input", () => {
+        betaDeg = parseInt(rngBeta.value, 10);
+        syncUI();
+        stage.redraw();
+      });
+
+      btnReset.addEventListener("click", () => {
+        lookAngle = Math.PI / 2;
+        player = { x: 0.9, y: 2.3 };
+        betaDeg = 70;
+        rngBeta.value = "70";
+        syncUI();
+        stage.redraw();
+      });
+
+      syncUI();
+    })();
+  </script>
+</body>
+</html>

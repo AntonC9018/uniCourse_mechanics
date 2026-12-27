@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Linear Interpolation (Lerp)</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage">
+      <canvas id="canvas" aria-label="Interactive linear interpolation between start S and end E"></canvas>
+      <div class="viz-hint">Drag S or E, scrub p = t / t₀, or press Play</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-group">
+          <button type="button" class="viz-btn primary" id="btnPlay">Play</button>
+          <button type="button" class="viz-btn" id="btnReset">Reset</button>
+        </div>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">p = t / t₀</span>
+          <input type="range" id="rngP" min="0" max="1" step="0.01" value="0.35" />
+          <span class="viz-val" id="valP">0.35</span>
+        </div>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Duration t₀</span>
+          <input type="range" id="rngDur" min="0.5" max="4.0" step="0.5" value="2.0" />
+          <span class="viz-val" id="valDur">2.0 s</span>
+        </div>
+        <div class="viz-group">
+          <button type="button" class="viz-btn active" id="modeVec">S + p(E − S)</button>
+          <button type="button" class="viz-btn" id="modeBlend">(1 − p)S + pE</button>
+        </div>
+      </div>
+      <div class="viz-formula" id="outFormula">g(0.35) = S + 0.35 · (E − S) = (-0.55, 0.90)</div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Start S (p = 0)</span>
+          <span class="viz-stat-v" id="outS">(-3.00, -1.00)</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">End E (p = 1)</span>
+          <span class="viz-stat-v" id="outE">(4.00, 2.50)</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">Position g(p)</span>
+          <span class="viz-stat-v" id="outPos">(-0.55, 0.23)</span>
+        </div>
+        <div class="viz-stat">
+          <span class="viz-stat-k">Elapsed Time t</span>
+          <span class="viz-stat-v" id="outT">0.70 / 2.00 s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnReset = document.getElementById("btnReset");
+      const rngP = document.getElementById("rngP");
+      const valP = document.getElementById("valP");
+      const rngDur = document.getElementById("rngDur");
+      const valDur = document.getElementById("valDur");
+      const modeVec = document.getElementById("modeVec");
+      const modeBlend = document.getElementById("modeBlend");
+      const outFormula = document.getElementById("outFormula");
+      const outS = document.getElementById("outS");
+      const outE = document.getElementById("outE");
+      const outPos = document.getElementById("outPos");
+      const outT = document.getElementById("outT");
+
+      let S = { x: -3.0, y: -1.0 };
+      let E = { x: 3.5, y: 2.5 };
+      let p = 0.35;
+      let dur = 2.0;
+      let mode = "vec"; // "vec" | "blend"
+      let playing = false;
+      let lastTs = 0;
+      let dragTarget = null;
+      let hoverTarget = null;
+
+      function getView(w, h) {
+        const scale = Math.min(w / 11.5, h / 8);
+        return { ox: w * 0.5, oy: h * 0.55, scale };
+      }
+
+      function worldToScreen(wx, wy, view) {
+        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      }
+
+      function screenToWorld(sx, sy, view) {
+        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
+      }
+
+      function curPos() {
+        return {
+          x: S.x + p * (E.x - S.x),
+          y: S.y + p * (E.y - S.y),
+        };
+      }
+
+      function syncUI() {
+        const pos = curPos();
+        rngP.value = p.toFixed(2);
+        valP.textContent = V.fmt(p);
+        valDur.textContent = `${dur.toFixed(1)} s`;
+        outS.textContent = `(${V.fmt(S.x)}, ${V.fmt(S.y)})`;
+        outE.textContent = `(${V.fmt(E.x)}, ${V.fmt(E.y)})`;
+        outPos.textContent = `(${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
+        outT.textContent = `${V.fmt(p * dur)} / ${V.fmt(dur)} s`;
+        if (mode === "vec") {
+          outFormula.textContent =
+            `g(${V.fmt(p)}) = S + ${V.fmt(p)}·(E − S) = (${V.fmt(S.x)}, ${V.fmt(S.y)}) + ${V.fmt(p)}·(${V.fmt(E.x - S.x)}, ${V.fmt(E.y - S.y)}) = (${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
+        } else {
+          outFormula.textContent =
+            `g(${V.fmt(p)}) = ${V.fmt(1 - p)}·S + ${V.fmt(p)}·E = (${V.fmt((1 - p) * S.x)}, ${V.fmt((1 - p) * S.y)}) + (${V.fmt(p * E.x)}, ${V.fmt(p * E.y)}) = (${V.fmt(pos.x)}, ${V.fmt(pos.y)})`;
+        }
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const view = getView(w, h);
+        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P);
+
+        const o = worldToScreen(0, 0, view);
+        const sPt = worldToScreen(S.x, S.y, view);
+        const ePt = worldToScreen(E.x, E.y, view);
+        const pos = curPos();
+        const curPt = worldToScreen(pos.x, pos.y, view);
+
+        // Full segment S -> E
+        ctx.save();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = P.textMuted;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sPt.x, sPt.y);
+        ctx.lineTo(ePt.x, ePt.y);
+        ctx.stroke();
+
+        // Quarter tick dots along the segment
+        for (const q of [0.25, 0.5, 0.75]) {
+          const qp = worldToScreen(S.x + q * (E.x - S.x), S.y + q * (E.y - S.y), view);
+          ctx.fillStyle = P.textMuted;
+          ctx.beginPath();
+          ctx.arc(qp.x, qp.y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (mode === "vec") {
+          // Full vector v = E - S faint
+          V.drawArrow(ctx, sPt.x, sPt.y, ePt.x, ePt.y, {
+            color: P.purple,
+            width: 2.2,
+            alpha: 0.35,
+            label: "v = E − S",
+            labelSide: 1,
+            labelOffset: 22,
+            labelT: 0.78,
+          });
+          // Scaled p * v
+          if (p > 0.02) {
+            V.drawArrow(ctx, sPt.x, sPt.y, curPt.x, curPt.y, {
+              color: P.amber,
+              width: 3.8,
+              label: `${V.fmt(p)}·v`,
+              labelSide: -1,
+              labelOffset: 22,
+            });
+          }
+        } else {
+          // Weighted combination: (1-p)S and pE from origin
+          const wS = worldToScreen((1 - p) * S.x, (1 - p) * S.y, view);
+          const wE = worldToScreen(p * E.x, p * E.y, view);
+          V.drawArrow(ctx, o.x, o.y, sPt.x, sPt.y, { color: P.blue, width: 1.8, alpha: 0.28 });
+          V.drawArrow(ctx, o.x, o.y, ePt.x, ePt.y, { color: P.green, width: 1.8, alpha: 0.28 });
+          if (1 - p > 0.02) {
+            V.drawArrow(ctx, o.x, o.y, wS.x, wS.y, {
+              color: P.blue,
+              width: 3,
+              label: `${V.fmt(1 - p)}·S`,
+              labelSide: 1,
+              labelOffset: 20,
+            });
+          }
+          if (p > 0.02) {
+            V.drawArrow(ctx, wS.x, wS.y, curPt.x, curPt.y, {
+              color: P.green,
+              width: 3,
+              label: `${V.fmt(p)}·E`,
+              labelSide: -1,
+              labelOffset: 20,
+            });
+          }
+          V.drawArrow(ctx, o.x, o.y, curPt.x, curPt.y, {
+            color: P.amber,
+            width: 2.6,
+            dash: [5, 4],
+          });
+        }
+
+        // Interpolated object dot
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(curPt.x, curPt.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = P.amber;
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = P.handleRing;
+        ctx.stroke();
+        ctx.restore();
+
+        // Handles S and E
+        V.drawHandle(ctx, sPt.x, sPt.y, {
+          color: P.blue,
+          radius: 8,
+          hover: hoverTarget === "S",
+          active: dragTarget === "S",
+        });
+        V.drawBadge(ctx, "S", sPt.x, sPt.y - 20, { color: P.blue });
+
+        V.drawHandle(ctx, ePt.x, ePt.y, {
+          color: P.green,
+          radius: 8,
+          hover: hoverTarget === "E",
+          active: dragTarget === "E",
+        });
+        V.drawBadge(ctx, "E", ePt.x, ePt.y - 20, { color: P.green });
+      });
+
+      function hitTest(pos) {
+        const view = getView(stage.width, stage.height);
+        const sPt = worldToScreen(S.x, S.y, view);
+        const ePt = worldToScreen(E.x, E.y, view);
+        if (Math.hypot(pos.x - sPt.x, pos.y - sPt.y) <= 22) return "S";
+        if (Math.hypot(pos.x - ePt.x, pos.y - ePt.y) <= 22) return "E";
+        return null;
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const hit = hitTest(pos);
+          if (!hit) return false;
+          dragTarget = hit;
+          canvas.style.cursor = "grabbing";
+          stage.redraw();
+          return true;
+        },
+        onDrag(pos) {
+          const wp = screenToWorld(pos.x, pos.y, getView(stage.width, stage.height));
+          const cx = Math.max(-5, Math.min(5, Math.round(wp.x * 4) / 4));
+          const cy = Math.max(-3.2, Math.min(3.5, Math.round(wp.y * 4) / 4));
+          if (dragTarget === "S") {
+            S.x = cx;
+            S.y = cy;
+          } else if (dragTarget === "E") {
+            E.x = cx;
+            E.y = cy;
+          }
+          syncUI();
+          stage.redraw();
+        },
+        onUp() {
+          dragTarget = null;
+          canvas.style.cursor = hoverTarget ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          const hit = hitTest(pos);
+          if (hit !== hoverTarget) {
+            hoverTarget = hit;
+            canvas.style.cursor = hit ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hoverTarget = null;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      function tick(ts) {
+        if (!playing) return;
+        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+        lastTs = ts;
+        p += dt / dur;
+        if (p >= 1) {
+          p = 1;
+          playing = false;
+          btnPlay.textContent = "Play";
+        }
+        syncUI();
+        stage.redraw();
+        if (playing) requestAnimationFrame(tick);
+      }
+
+      btnPlay.addEventListener("click", () => {
+        if (playing) {
+          playing = false;
+          btnPlay.textContent = "Play";
+        } else {
+          if (p >= 0.99) p = 0;
+          playing = true;
+          lastTs = 0;
+          btnPlay.textContent = "Pause";
+          requestAnimationFrame(tick);
+        }
+      });
+
+      btnReset.addEventListener("click", () => {
+        playing = false;
+        btnPlay.textContent = "Play";
+        S = { x: -3.0, y: -1.0 };
+        E = { x: 3.5, y: 2.5 };
+        p = 0.35;
+        dur = 2.0;
+        rngDur.value = "2.0";
+        syncUI();
+        stage.redraw();
+      });
+
+      rngP.addEventListener("input", () => {
+        playing = false;
+        btnPlay.textContent = "Play";
+        p = parseFloat(rngP.value);
+        syncUI();
+        stage.redraw();
+      });
+
+      rngDur.addEventListener("input", () => {
+        dur = parseFloat(rngDur.value);
+        syncUI();
+      });
+
+      modeVec.addEventListener("click", () => {
+        mode = "vec";
+        modeVec.classList.add("active");
+        modeBlend.classList.remove("active");
+        syncUI();
+        stage.redraw();
+      });
+
+      modeBlend.addEventListener("click", () => {
+        mode = "blend";
+        modeBlend.classList.add("active");
+        modeVec.classList.remove("active");
+        syncUI();
+        stage.redraw();
+      });
+
+      syncUI();
+    })();
+  </script>
+</body>
+</html>

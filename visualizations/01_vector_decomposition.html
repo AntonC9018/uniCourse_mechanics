@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vector Decomposition</title>
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <div class="viz-shell">
+    <div class="viz-stage">
+      <canvas id="canvas" aria-label="Interactive vector decomposition canvas"></canvas>
+      <div class="viz-hint">Drag the velocity tip or press Animate</div>
+    </div>
+    <div class="viz-panel">
+      <div class="viz-controls">
+        <div class="viz-group">
+          <button type="button" class="viz-btn primary" id="btnPlay">Animate (1 s)</button>
+          <button type="button" class="viz-btn" id="btnReset">Reset</button>
+        </div>
+        <div class="viz-group">
+          <span class="viz-label">Presets:</span>
+          <button type="button" class="viz-btn" data-preset="1,3">(1, 3)</button>
+          <button type="button" class="viz-btn" data-preset="3,2">(3, 2)</button>
+          <button type="button" class="viz-btn" data-preset="-2,3">(-2, 3)</button>
+        </div>
+        <label class="viz-check">
+          <input type="checkbox" id="chkSnap" checked />
+          Snap to 0.5
+        </label>
+        <div class="viz-slider-wrap">
+          <span class="viz-label">Time t</span>
+          <input type="range" id="rngTime" min="0" max="1" step="0.01" value="1" />
+          <span class="viz-val" id="valTime">1.00 s</span>
+        </div>
+      </div>
+      <div class="viz-readouts">
+        <div class="viz-stat accent">
+          <span class="viz-stat-k">Velocity v</span>
+          <span class="viz-stat-v" id="outV">(1.00, 3.00)</span>
+        </div>
+        <div class="viz-stat danger">
+          <span class="viz-stat-k">X Component (v_x)</span>
+          <span class="viz-stat-v" id="outX">+1.00 units/s</span>
+        </div>
+        <div class="viz-stat success">
+          <span class="viz-stat-k">Y Component (v_y)</span>
+          <span class="viz-stat-v" id="outY">+3.00 units/s</span>
+        </div>
+        <div class="viz-stat amber">
+          <span class="viz-stat-k">Speed |v| &amp; Angle</span>
+          <span class="viz-stat-v" id="outMag">3.16 @ 71.6°</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./shared/canvas.js"></script>
+  <script>
+    (() => {
+      const V = window.MechanicsViz;
+      const canvas = document.getElementById("canvas");
+      const btnPlay = document.getElementById("btnPlay");
+      const btnReset = document.getElementById("btnReset");
+      const chkSnap = document.getElementById("chkSnap");
+      const rngTime = document.getElementById("rngTime");
+      const valTime = document.getElementById("valTime");
+      const outV = document.getElementById("outV");
+      const outX = document.getElementById("outX");
+      const outY = document.getElementById("outY");
+      const outMag = document.getElementById("outMag");
+
+      let vx = 1;
+      let vy = 3;
+      let t = 1;
+      let playing = false;
+      let dragging = false;
+      let hovering = false;
+      let lastTs = 0;
+
+      function getView(w, h) {
+        const scale = Math.min(w / 10, h / 8);
+        return { ox: w * 0.42, oy: h * 0.72, scale };
+      }
+
+      function worldToScreen(wx, wy, view) {
+        return { x: view.ox + wx * view.scale, y: view.oy - wy * view.scale };
+      }
+
+      function screenToWorld(sx, sy, view) {
+        return { x: (sx - view.ox) / view.scale, y: (view.oy - sy) / view.scale };
+      }
+
+      function updateReadouts() {
+        const mag = Math.hypot(vx, vy);
+        const deg = (Math.atan2(vy, vx) * 180) / Math.PI;
+        outV.textContent = `(${V.fmt(vx)}, ${V.fmt(vy)})`;
+        outX.textContent = `${vx >= 0 ? "+" : ""}${V.fmt(vx)} units/s`;
+        outY.textContent = `${vy >= 0 ? "+" : ""}${V.fmt(vy)} units/s`;
+        outMag.textContent = `${V.fmt(mag)} @ ${V.fmt(deg, 1)}°`;
+        valTime.textContent = `${V.fmt(t)} s`;
+        rngTime.value = String(t);
+      }
+
+      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
+        V.clearBg(ctx, w, h, P);
+        const view = getView(w, h);
+        V.drawCartesianGrid(ctx, view.ox, view.oy, view.scale, w, h, P);
+
+        const o = worldToScreen(0, 0, view);
+        const tip = worldToScreen(vx, vy, view);
+        const xEnd = worldToScreen(vx, 0, view);
+        const cur = worldToScreen(vx * t, vy * t, view);
+        const curX = worldToScreen(vx * t, 0, view);
+        const curY = worldToScreen(0, vy * t, view);
+
+        // Dashed projection box for current position
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = P.gridMajor;
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(xEnd.x, xEnd.y);
+        ctx.moveTo(tip.x, tip.y);
+        ctx.lineTo(o.x, tip.y);
+        ctx.stroke();
+
+        // Active t-progress guides
+        if (t > 0.01 && t < 0.999) {
+          ctx.strokeStyle = P.amber;
+          ctx.globalAlpha = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(cur.x, cur.y);
+          ctx.lineTo(curX.x, curX.y);
+          ctx.moveTo(cur.x, cur.y);
+          ctx.lineTo(curY.x, curY.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // X component arrow along X-axis
+        if (Math.abs(vx) > 0.05) {
+          V.drawArrow(ctx, o.x, o.y, xEnd.x, xEnd.y, {
+            color: P.red,
+            width: 3,
+            label: `x = ${V.fmt(vx, 1)}`,
+            labelSide: vy >= 0 ? 1 : -1,
+            labelOffset: 20,
+          });
+        }
+
+        // Y component arrow from xEnd to tip (head-to-tail!)
+        if (Math.abs(vy) > 0.05) {
+          V.drawArrow(ctx, xEnd.x, xEnd.y, tip.x, tip.y, {
+            color: P.green,
+            width: 3,
+            label: `y = ${V.fmt(vy, 1)}`,
+            labelSide: vx >= 0 ? 1 : -1,
+            labelOffset: 30,
+          });
+          // Ghost Y component on Y-axis
+          V.drawArrow(ctx, o.x, o.y, o.x, tip.y, {
+            color: P.green,
+            width: 2,
+            alpha: 0.35,
+            dash: [4, 4],
+          });
+        }
+
+        // Right-angle marker at (vx, 0)
+        if (Math.abs(vx) > 0.25 && Math.abs(vy) > 0.25) {
+          V.drawRightAngle(
+            ctx,
+            xEnd.x,
+            xEnd.y,
+            vx > 0 ? -1 : 1,
+            0,
+            0,
+            vy > 0 ? -1 : 1,
+            10,
+            P.textMuted
+          );
+        }
+
+        // Main velocity vector
+        V.drawArrow(ctx, o.x, o.y, tip.x, tip.y, {
+          color: P.blue,
+          width: 3.5,
+          label: `v = (${V.fmt(vx, 1)}, ${V.fmt(vy, 1)})`,
+          labelSide: vx >= 0 ? -1 : 1,
+          labelOffset: 22,
+        });
+
+        // Animated moving object + its X and Y shadow dots
+        ctx.save();
+        ctx.fillStyle = P.red;
+        ctx.beginPath();
+        ctx.arc(curX.x, curX.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = P.green;
+        ctx.beginPath();
+        ctx.arc(curY.x, curY.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = P.amber;
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = P.handleRing;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        // Origin dot & draggable tip handle
+        ctx.fillStyle = P.text;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        V.drawHandle(ctx, tip.x, tip.y, {
+          color: P.blue,
+          hover: hovering,
+          active: dragging,
+        });
+      });
+
+      function setVector(nx, ny) {
+        const snap = chkSnap.checked ? 0.5 : 0.05;
+        vx = Math.max(-4.5, Math.min(5.5, Math.round(nx / snap) * snap));
+        vy = Math.max(-2.5, Math.min(5.0, Math.round(ny / snap) * snap));
+        if (Math.hypot(vx, vy) < 0.25) vy = 0.5;
+        updateReadouts();
+        stage.redraw();
+      }
+
+      V.attachDrag(canvas, {
+        onDown(pos) {
+          const view = getView(stage.width, stage.height);
+          const tip = worldToScreen(vx, vy, view);
+          if (Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 24) {
+            dragging = true;
+            canvas.style.cursor = "grabbing";
+            stage.redraw();
+            return true;
+          }
+          // Clicking elsewhere moves the vector tip directly
+          const wp = screenToWorld(pos.x, pos.y, view);
+          dragging = true;
+          canvas.style.cursor = "grabbing";
+          setVector(wp.x, wp.y);
+          return true;
+        },
+        onDrag(pos) {
+          const view = getView(stage.width, stage.height);
+          const wp = screenToWorld(pos.x, pos.y, view);
+          setVector(wp.x, wp.y);
+        },
+        onUp() {
+          dragging = false;
+          canvas.style.cursor = hovering ? "grab" : "default";
+          stage.redraw();
+        },
+        onHover(pos) {
+          const view = getView(stage.width, stage.height);
+          const tip = worldToScreen(vx, vy, view);
+          const near = Math.hypot(pos.x - tip.x, pos.y - tip.y) <= 20;
+          if (near !== hovering) {
+            hovering = near;
+            canvas.style.cursor = near ? "grab" : "default";
+            stage.redraw();
+          }
+        },
+        onLeave() {
+          hovering = false;
+          canvas.style.cursor = "default";
+          stage.redraw();
+        },
+      });
+
+      function tick(ts) {
+        if (!playing) return;
+        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+        lastTs = ts;
+        t += dt * 0.65;
+        if (t >= 1) {
+          t = 1;
+          playing = false;
+          btnPlay.textContent = "Animate (1 s)";
+        }
+        updateReadouts();
+        stage.redraw();
+        if (playing) requestAnimationFrame(tick);
+      }
+
+      btnPlay.addEventListener("click", () => {
+        if (playing) {
+          playing = false;
+          btnPlay.textContent = "Animate (1 s)";
+        } else {
+          if (t >= 0.99) t = 0;
+          playing = true;
+          lastTs = 0;
+          btnPlay.textContent = "Pause";
+          requestAnimationFrame(tick);
+        }
+      });
+
+      btnReset.addEventListener("click", () => {
+        playing = false;
+        btnPlay.textContent = "Animate (1 s)";
+        t = 1;
+        vx = 1;
+        vy = 3;
+        updateReadouts();
+        stage.redraw();
+      });
+
+      rngTime.addEventListener("input", () => {
+        playing = false;
+        btnPlay.textContent = "Animate (1 s)";
+        t = parseFloat(rngTime.value);
+        updateReadouts();
+        stage.redraw();
+      });
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const [px, py] = btn.dataset.preset.split(",").map(Number);
+          vx = px;
+          vy = py;
+          t = 0;
+          playing = true;
+          lastTs = 0;
+          btnPlay.textContent = "Pause";
+          updateReadouts();
+          stage.redraw();
+          requestAnimationFrame(tick);
+        });
+      });
+
+      updateReadouts();
+    })();
+  </script>
+</body>
+</html>
