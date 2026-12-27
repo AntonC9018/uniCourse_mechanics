@@ -13,8 +13,8 @@
   </style>
 </head>
 <body>
-  <!-- canvas.js supplies the bridge to the course site: theme, height and the standalone header. -->
-  <script src="./shared/canvas.js"></script>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
   <script src="./shared/diagram.js"></script>
   <script>
     (() => {
@@ -51,6 +51,7 @@
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 5.6, h / 3.8) }),
         draw,
         intro(t) { state.p = 0.7 * t; },
+        play: { length: 2500, set(t) { state.p = t; }, get: () => state.p },
       });
 
       function draw(g, show) {

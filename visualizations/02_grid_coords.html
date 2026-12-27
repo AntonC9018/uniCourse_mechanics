@@ -3,282 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Grid Coordinates &amp; Floor Snapping</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <title>From a Point to Its Cell</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 12px; }
+    .floored { font-family: math, serif; }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Grid coordinates, floor snapping, and bounds checking"></canvas>
-      <div class="viz-hint">Drag the amber point (even outside the grid!) to test floor() &amp; bounds</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <span class="viz-badge ok" id="badgeBounds">ON GRID</span>
-        <label class="viz-check">
-          <input type="checkbox" id="chkCenter" checked />
-          Show cell center (+0.5, +0.5)
-        </label>
-        <label class="viz-check">
-          <input type="checkbox" id="chkNeighbors" />
-          Highlight 4 adjacent cells
-        </label>
-        <button type="button" class="viz-btn" id="btnReset">Reset</button>
-      </div>
-      <div class="viz-formula" id="outFormula">cell = (floor(2.35), floor(1.70)) = (2, 1)  |  0 ≤ x &lt; 5 && 0 ≤ y &lt; 4 → true</div>
-      <div class="viz-readouts">
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Continuous Point (x, y)</span>
-          <span class="viz-stat-v" id="outPt">(2.35, 1.70)</span>
-        </div>
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Snapped Cell floor(p)</span>
-          <span class="viz-stat-v" id="outCell">(2, 1)</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">Cell Center</span>
-          <span class="viz-stat-v" id="outCenter">(2.50, 1.50)</span>
-        </div>
-        <div class="viz-stat purple">
-          <span class="viz-stat-k">Cell Span</span>
-          <span class="viz-stat-v" id="outSpan">[2..3) × [1..2)</span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <script src="./shared/canvas.js"></script>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const badgeBounds = document.getElementById("badgeBounds");
-      const chkCenter = document.getElementById("chkCenter");
-      const chkNeighbors = document.getElementById("chkNeighbors");
-      const btnReset = document.getElementById("btnReset");
-      const outFormula = document.getElementById("outFormula");
-      const outPt = document.getElementById("outPt");
-      const outCell = document.getElementById("outCell");
-      const outCenter = document.getElementById("outCenter");
-      const outSpan = document.getElementById("outSpan");
+      const { math: m, board, add, format, integer } = Diagram;
+      const grid = board({ columns: 5, rows: 3 });
+      const state = { P: { x: 2.6, y: 1.4 } };
+      const cell = () => grid.cell(state.P);
 
-      const W = 5;
-      const H = 4;
-      let pt = { x: 2.35, y: 1.7 };
-      let dragging = false;
-      let hovering = false;
+      const P = m.id("P", "c-player"), name = `<mtext class="c-d">cell</mtext>`;
+      const open = `<mo stretchy="false">⌊</mo>`, close = `<mo stretchy="false">⌋</mo>`;
+      const TERMS = {
+        cell: { name: "Cell", parts: ["cell"], formula: name,
+          text: `The cell that the point is in, named by its top-left corner.` },
+        floor: { name: "Rounding down", parts: ["cut", "cell"], formula: name + m.op("=") + open + P + close,
+          text: `These brackets round x and y down to a whole number: <code>floor</code> in code. Only the dashed part is lost.` },
+        P: { name: "Point P", parts: ["P"], formula: P,
+          text: `Any position in the grid, not only a corner. The mouse, for example.` },
+      };
 
-      function getLayout(w, h) {
-        const cell = Math.min((w - 130) / (W + 1.4), (h - 90) / (H + 1.2), 62);
-        const ox = (w - W * cell) / 2;
-        const oy = (h - H * cell) / 2 + 8;
-        return { ox, oy, cell };
-      }
-
-      function gridToScreen(gx, gy, L) {
-        return { x: L.ox + gx * L.cell, y: L.oy + gy * L.cell };
-      }
-
-      function screenToGrid(sx, sy, L) {
-        return { x: (sx - L.ox) / L.cell, y: (sy - L.oy) / L.cell };
-      }
-
-      function syncUI() {
-        const cx = Math.floor(pt.x);
-        const cy = Math.floor(pt.y);
-        const onGrid = cx >= 0 && cx < W && cy >= 0 && cy < H;
-
-        outPt.textContent = `(${V.fmt(pt.x)}, ${V.fmt(pt.y)})`;
-        outCell.textContent = `(${cx}, ${cy})`;
-        outCenter.textContent = `(${V.fmt(cx + 0.5)}, ${V.fmt(cy + 0.5)})`;
-        outSpan.textContent = `[${cx}..${cx + 1}) × [${cy}..${cy + 1})`;
-        outFormula.textContent =
-          `floor((${V.fmt(pt.x)}, ${V.fmt(pt.y)})) = (${cx}, ${cy})   |   ` +
-          `x>=0 && x<${W} && y>=0 && y<${H}  →  ${onGrid ? "true (ON GRID)" : "false (OFF GRID)"}`;
-
-        badgeBounds.className = onGrid ? "viz-badge ok" : "viz-badge alert";
-        badgeBounds.textContent = onGrid ? "ON GRID" : "OFF GRID";
-      }
-
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        const L = getLayout(w, h);
-        const cx = Math.floor(pt.x);
-        const cy = Math.floor(pt.y);
-        const onGrid = cx >= 0 && cx < W && cy >= 0 && cy < H;
-
-        // Faint extended coordinate grid outside bounds
-        ctx.save();
-        ctx.strokeStyle = P.gridMinor;
-        ctx.lineWidth = 1;
-        for (let i = -3; i <= W + 3; i++) {
-          const x = L.ox + i * L.cell;
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, h);
-          ctx.stroke();
-        }
-        for (let j = -3; j <= H + 3; j++) {
-          const y = L.oy + j * L.cell;
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(w, y);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Main grid cells
-        for (let y = 0; y < H; y++) {
-          for (let x = 0; x < W; x++) {
-            const sx = L.ox + x * L.cell;
-            const sy = L.oy + y * L.cell;
-            const isCur = onGrid && x === cx && y === cy;
-            const isAdj =
-              chkNeighbors.checked &&
-              onGrid &&
-              Math.abs(x - cx) + Math.abs(y - cy) === 1;
-
-            ctx.fillStyle = isCur ? P.blue : isAdj ? P.green : P.surface;
-            ctx.globalAlpha = isCur ? 0.28 : isAdj ? 0.2 : 0.85;
-            ctx.fillRect(sx, sy, L.cell, L.cell);
-            ctx.globalAlpha = 1;
-
-            ctx.strokeStyle = isCur ? P.blue : isAdj ? P.green : P.gridMajor;
-            ctx.lineWidth = isCur ? 2.2 : 1.2;
-            ctx.strokeRect(sx + 0.5, sy + 0.5, L.cell - 1, L.cell - 1);
-
-            ctx.fillStyle = isCur ? P.text : P.textMuted;
-            ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
-            ctx.textAlign = "left";
-            ctx.textBaseline = "top";
-            ctx.fillText(`(${x},${y})`, sx + 5, sy + 4);
-          }
-        }
-
-        // Bold outer border of valid grid [0..W) x [0..H)
-        ctx.strokeStyle = onGrid ? P.teal : P.red;
-        ctx.lineWidth = 2.4;
-        ctx.strokeRect(L.ox, L.oy, W * L.cell, H * L.cell);
-
-        // Axis numbers along top and left
-        ctx.fillStyle = P.textMuted;
-        ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
-        for (let x = 0; x <= W; x++) {
-          ctx.fillText(String(x), L.ox + x * L.cell, L.oy - 6);
-        }
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        for (let y = 0; y <= H; y++) {
-          ctx.fillText(String(y), L.ox - 8, L.oy + y * L.cell);
-        }
-
-        // If off-grid, outline the snapped off-grid cell in dashed red
-        const snapTL = gridToScreen(cx, cy, L);
-        if (!onGrid) {
-          ctx.save();
-          ctx.setLineDash([5, 4]);
-          ctx.strokeStyle = P.red;
-          ctx.fillStyle = P.red;
-          ctx.globalAlpha = 0.14;
-          ctx.fillRect(snapTL.x, snapTL.y, L.cell, L.cell);
-          ctx.globalAlpha = 0.9;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(snapTL.x, snapTL.y, L.cell, L.cell);
-          ctx.restore();
-        }
-
-        // Arrow from continuous point to snapped top-left corner (cx, cy)
-        const pScr = gridToScreen(pt.x, pt.y, L);
-        V.drawArrow(ctx, pScr.x, pScr.y, snapTL.x, snapTL.y, {
-          color: onGrid ? P.blue : P.red,
-          width: 2,
-          dash: [4, 3],
-          headLen: 8,
-        });
-
-        // Top-left corner dot
-        ctx.fillStyle = onGrid ? P.blue : P.red;
-        ctx.beginPath();
-        ctx.arc(snapTL.x, snapTL.y, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Cell center marker (+0.5, +0.5)
-        if (chkCenter.checked) {
-          const ctr = gridToScreen(cx + 0.5, cy + 0.5, L);
-          ctx.save();
-          ctx.strokeStyle = P.green;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(ctr.x - 5, ctr.y);
-          ctx.lineTo(ctr.x + 5, ctr.y);
-          ctx.moveTo(ctr.x, ctr.y - 5);
-          ctx.lineTo(ctr.x, ctr.y + 5);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Draggable continuous point
-        V.drawHandle(ctx, pScr.x, pScr.y, {
-          color: onGrid ? P.amber : P.red,
-          radius: 8,
-          hover: hovering,
-          active: dragging,
-        });
+      const { handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula(term, value) {
+          const floored = (key) => `<span class="floored">⌊&thinsp;${value(key, { widest: "0.00", color: "c-player" })}&thinsp;⌋</span>`;
+          return term("cell", name) + m.render(m.op("=")) + `<span>${term("floor", open)}${term("P", P)}${term("floor", close)}</span>` +
+            m.column(value("cx", { widest: "0" }), value("cy", { widest: "0" }), "c-d") + m.render(m.op("=")) + m.column(floored("x"), floored("y"));
+        },
+        values() {
+          // Cut, not rounded: 1.999 must not show as 2.00 in cell 1.
+          const cut = (x) => format(Math.floor(x * 100 + 1e-6) / 100);
+          return { x: cut(state.P.x), y: cut(state.P.y), cx: integer(cell().x), cy: integer(cell().y) };
+        },
+        view: grid.view,
+        draw,
+        // The point goes through three cells.
+        intro(t) { state.P = { x: 0.5 + 2.1 * t, y: 0.4 + t }; },
       });
 
-      function setPoint(gx, gy) {
-        pt.x = Math.max(-1.2, Math.min(W + 1.2, Math.round(gx * 20) / 20));
-        pt.y = Math.max(-0.9, Math.min(H + 0.9, Math.round(gy * 20) / 20));
-        syncUI();
-        stage.redraw();
+      function draw(g, show) {
+        const c = cell(), { P: p } = state;
+        grid.draw(g, { at: c, colors: ["d", "d"] });
+        grid.fill(g, c, "d", { fill: 0.28, stroke: 2.5, opacity: show.cell });
+        g.legs(p, c, "v", show.cut);
+        g.disc(c, "d", { radius: 7, opacity: show.cell });
+        g.disc(p, "player", { radius: 9, opacity: show.P });
+        g.block(p, 10);
+        g.block(c, 8);
+        g.label("P", P, [-0.8, 0.8, 0, 2.4].map((toward) => ({ at: p, toward, gap: 10 })), { opacity: show.P });
       }
 
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          const L = getLayout(stage.width, stage.height);
-          const g = screenToGrid(pos.x, pos.y, L);
-          dragging = true;
-          canvas.style.cursor = "grabbing";
-          setPoint(g.x, g.y);
-          return true;
-        },
-        onDrag(pos) {
-          const L = getLayout(stage.width, stage.height);
-          const g = screenToGrid(pos.x, pos.y, L);
-          setPoint(g.x, g.y);
-        },
-        onUp() {
-          dragging = false;
-          canvas.style.cursor = hovering ? "grab" : "default";
-          stage.redraw();
-        },
-        onHover(pos) {
-          const L = getLayout(stage.width, stage.height);
-          const pScr = gridToScreen(pt.x, pt.y, L);
-          const near = Math.hypot(pos.x - pScr.x, pos.y - pScr.y) <= 22;
-          if (near !== hovering) {
-            hovering = near;
-            canvas.style.cursor = near ? "grab" : "default";
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hovering = false;
-          canvas.style.cursor = "default";
-          stage.redraw();
-        },
+      const move = (p) => { state.P = grid.keep(p); };
+      handle({
+        name: "Point", color: "player", suggest: true, min: 0, max: grid.columns, position: () => state.P,
+        drag: move, key: (x, y) => move(add(state.P, { x, y }, 0.1)),
+        describe: () => ({ value: state.P.x, text: `x ${format(state.P.x)}, y ${format(state.P.y)}, in cell ${cell().x}, ${cell().y}` }),
       });
-
-      chkCenter.addEventListener("change", () => stage.redraw());
-      chkNeighbors.addEventListener("change", () => stage.redraw());
-      btnReset.addEventListener("click", () => {
-        pt = { x: 2.35, y: 1.7 };
-        syncUI();
-        stage.redraw();
-      });
-
-      syncUI();
+      start();
     })();
   </script>
 </body>

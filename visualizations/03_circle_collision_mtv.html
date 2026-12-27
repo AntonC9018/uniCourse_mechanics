@@ -3,351 +3,104 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Circle-Circle Collision &amp; MTV Separation</title>
-  <link rel="stylesheet" href="./shared/theme.css" />
+  <title>Pushing Two Balls Apart</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(7, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 3px; } .formula .term { padding: 2px; } }
+  </style>
 </head>
 <body>
-  <div class="viz-shell">
-    <div class="viz-stage">
-      <canvas id="canvas" aria-label="Interactive circle-circle overlap, normal vector, and MTV separation"></canvas>
-      <div class="viz-hint">Drag Circle A or Circle B until they overlap, then click Separate (MTV)</div>
-    </div>
-    <div class="viz-panel">
-      <div class="viz-controls">
-        <span class="viz-badge alert" id="badgeState">COLLIDING</span>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Radius r_A</span>
-          <input type="range" id="rngRA" min="24" max="86" step="2" value="58" />
-          <span class="viz-val" id="valRA">58</span>
-        </div>
-        <div class="viz-slider-wrap">
-          <span class="viz-label">Radius r_B</span>
-          <input type="range" id="rngRB" min="24" max="86" step="2" value="48" />
-          <span class="viz-val" id="valRB">48</span>
-        </div>
-        <div class="viz-group">
-          <button type="button" class="viz-btn primary" id="btnSep">Separate (MTV)</button>
-          <button type="button" class="viz-btn" id="btnReset">Reset Overlap</button>
-        </div>
-      </div>
-      <div class="viz-formula" id="outFormula">d = |B − A| = 82.0 &lt; r_A + r_B = 106.0 → overlap = 24.0 px</div>
-      <div class="viz-readouts">
-        <div class="viz-stat accent">
-          <span class="viz-stat-k">Distance d = |B − A|</span>
-          <span class="viz-stat-v" id="outDist">82.0 px</span>
-        </div>
-        <div class="viz-stat amber">
-          <span class="viz-stat-k">Sum of Radii r_A + r_B</span>
-          <span class="viz-stat-v" id="outSum">106.0 px</span>
-        </div>
-        <div class="viz-stat danger">
-          <span class="viz-stat-k">Penetration Depth</span>
-          <span class="viz-stat-v" id="outOverlap">24.0 px</span>
-        </div>
-        <div class="viz-stat success">
-          <span class="viz-stat-k">Normal n̂ = (B − A) / d</span>
-          <span class="viz-stat-v" id="outNorm">(0.95, -0.31)</span>
-        </div>
-      </div>
-    </div>
-  </div>
-  <script src="./shared/canvas.js"></script>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
   <script>
     (() => {
-      const V = window.MechanicsViz;
-      const canvas = document.getElementById("canvas");
-      const badgeState = document.getElementById("badgeState");
-      const rngRA = document.getElementById("rngRA");
-      const valRA = document.getElementById("valRA");
-      const rngRB = document.getElementById("rngRB");
-      const valRB = document.getElementById("valRB");
-      const btnSep = document.getElementById("btnSep");
-      const btnReset = document.getElementById("btnReset");
-      const outFormula = document.getElementById("outFormula");
-      const outDist = document.getElementById("outDist");
-      const outSum = document.getElementById("outSum");
-      const outOverlap = document.getElementById("outOverlap");
-      const outNorm = document.getElementById("outNorm");
-
-      let A = { x: 255, y: 192, r: 58 };
-      let B = { x: 332, y: 164, r: 48 };
-      let dragTarget = null;
-      let hoverTarget = null;
-      let sepAnim = null;
-      let rafId = null;
-
-      function cancelSep() {
-        sepAnim = null;
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
+      const { math: m, add, format } = Diagram;
+      const RA = 0.9, CLOSEST = 0.5;
+      // apart: how far the balls have been pushed, from 0 to 1
+      const state = { A: { x: -0.65, y: -0.2 }, B: { x: 0.6, y: 0.3 }, b: { radius: 1.1, angle: 0.6 }, apart: 1 };
+      function solve() {
+        const D = add(state.B, state.A, -1), d = Math.hypot(D.x, D.y), n = { x: D.x / d, y: D.y / d };
+        return { d, n, overlap: RA + state.b.radius - d };
       }
 
-      function resetPositions() {
-        cancelSep();
-        const w = stage.width || 640;
-        const h = stage.height || 360;
-        A.r = parseInt(rngRA.value, 10);
-        B.r = parseInt(rngRB.value, 10);
-        A.x = w * 0.44;
-        A.y = h * 0.54;
-        B.x = w * 0.56;
-        B.y = h * 0.46;
-        syncUI();
-        stage.redraw();
-      }
+      const overlap = `<mtext class="c-v">overlap</mtext>`, rA = m.component("r", "A", "c-player"), rB = m.component("r", "B", "c-enemy"), d = m.id("d", "c-d");
+      const TERMS = {
+        overlap: { name: "Overlap", parts: ["overlap"], formula: overlap + m.op("=") + rA + m.op("+") + rB + m.op("−") + d,
+          text: `How deep the balls are in each other. Each moves back by half of it, along the line between the centers. Below zero, they don't touch.` },
+        rA: { name: "Radius of A", parts: ["rA"], formula: rA,
+          text: `The part of the line between the centers that is inside A, if B weren't in the way.` },
+        rB: { name: "Radius of B", parts: ["rB"], formula: rB,
+          text: `The same for B. Balls that just touch are exactly ${m.render(rA + m.op("+") + rB)} apart.` },
+        d: { name: "Distance d", parts: ["d"], formula: d,
+          text: `How far apart the centers are now: the length of the vector from A to B.` },
+      };
 
-      function compute() {
-        const dx = B.x - A.x;
-        const dy = B.y - A.y;
-        const d = Math.hypot(dx, dy);
-        const nx = d > 1e-6 ? dx / d : 1;
-        const ny = d > 1e-6 ? dy / d : 0;
-        const sumR = A.r + B.r;
-        const overlap = Math.max(0, sumR - d);
-        const colliding = d < sumR - 1e-3;
-        return { dx, dy, d, nx, ny, sumR, overlap, colliding };
-      }
-
-      function syncUI() {
-        const c = compute();
-        valRA.textContent = String(A.r);
-        valRB.textContent = String(B.r);
-        outDist.textContent = `${V.fmt(c.d, 1)} px`;
-        outSum.textContent = `${V.fmt(c.sumR, 1)} px`;
-        outOverlap.textContent = `${V.fmt(c.overlap, 1)} px`;
-        // Note: screen Y goes down, display mathematical Y-up or screen consistently
-        outNorm.textContent = `(${V.fmt(c.nx)}, ${V.fmt(c.ny)})`;
-        btnSep.disabled = !c.colliding;
-
-        if (c.colliding) {
-          badgeState.className = "viz-badge alert";
-          badgeState.textContent = "COLLIDING";
-          outFormula.textContent =
-            `d = ${V.fmt(c.d, 1)} < r_A + r_B = ${V.fmt(c.sumR, 1)}  →  overlap = ${V.fmt(c.overlap, 1)} px  |  MTV shift = ±${V.fmt(c.overlap / 2, 1)}·n̂`;
-        } else {
-          badgeState.className = "viz-badge ok";
-          badgeState.textContent = "SEPARATED";
-          outFormula.textContent =
-            `d = ${V.fmt(c.d, 1)} ≥ r_A + r_B = ${V.fmt(c.sumR, 1)}  →  gap = ${V.fmt(Math.max(0, c.d - c.sumR), 1)} px (no overlap)`;
-        }
-      }
-
-      const stage = V.setupCanvas(canvas, (ctx, w, h, P) => {
-        V.clearBg(ctx, w, h, P);
-        A.x = Math.max(A.r + 6, Math.min(w - A.r - 6, A.x));
-        A.y = Math.max(A.r + 6, Math.min(h - A.r - 6, A.y));
-        B.x = Math.max(B.r + 6, Math.min(w - B.r - 6, B.x));
-        B.y = Math.max(B.r + 6, Math.min(h - B.r - 6, B.y));
-        // Subtle background grid
-        ctx.save();
-        ctx.strokeStyle = P.gridMinor;
-        ctx.lineWidth = 1;
-        for (let x = 0; x < w; x += 32) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-        }
-        for (let y = 0; y < h; y += 32) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-        }
-        ctx.restore();
-
-        const c = compute();
-
-        // Highlight overlap lens using clipping
-        if (c.colliding) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(A.x, A.y, A.r, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.beginPath();
-          ctx.arc(B.x, B.y, B.r, 0, Math.PI * 2);
-          ctx.fillStyle = P.red;
-          ctx.globalAlpha = 0.34;
-          ctx.fill();
-          ctx.restore();
-        }
-
-        // Circle A
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(A.x, A.y, A.r, 0, Math.PI * 2);
-        ctx.fillStyle = P.blue;
-        ctx.globalAlpha = 0.16;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = c.colliding ? P.orange : P.blue;
-        ctx.lineWidth = dragTarget === "A" || hoverTarget === "A" ? 3.2 : 2.2;
-        ctx.stroke();
-        ctx.restore();
-
-        // Circle B
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(B.x, B.y, B.r, 0, Math.PI * 2);
-        ctx.fillStyle = P.green;
-        ctx.globalAlpha = 0.16;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = c.colliding ? P.orange : P.green;
-        ctx.lineWidth = dragTarget === "B" || hoverTarget === "B" ? 3.2 : 2.2;
-        ctx.stroke();
-        ctx.restore();
-
-        // Line between centers A and B
-        ctx.save();
-        ctx.strokeStyle = P.textMuted;
-        ctx.setLineDash([5, 4]);
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(A.x, A.y);
-        ctx.lineTo(B.x, B.y);
-        ctx.stroke();
-        ctx.restore();
-
-        // Penetration depth segment along normal
-        if (c.colliding && c.d > 1) {
-          const pA = { x: A.x + c.nx * A.r, y: A.y + c.ny * A.r };
-          const pB = { x: B.x - c.nx * B.r, y: B.y - c.ny * B.r };
-          ctx.save();
-          ctx.strokeStyle = P.red;
-          ctx.lineWidth = 5;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(pA.x, pA.y);
-          ctx.lineTo(pB.x, pB.y);
-          ctx.stroke();
-          ctx.restore();
-
-          // MTV push arrows out of both circles
-          const half = c.overlap / 2;
-          V.drawArrow(ctx, A.x, A.y, A.x - c.nx * Math.max(24, half + 18), A.y - c.ny * Math.max(24, half + 18), {
-            color: P.red,
-            width: 2.6,
-            headLen: 9,
-            label: "−MTV/2",
-            labelSide: 1,
-            labelOffset: 20,
-          });
-          V.drawArrow(ctx, B.x, B.y, B.x + c.nx * Math.max(24, half + 18), B.y + c.ny * Math.max(24, half + 18), {
-            color: P.red,
-            width: 2.6,
-            headLen: 9,
-            label: "+MTV/2",
-            labelSide: -1,
-            labelOffset: 20,
-          });
-        }
-
-        // Unit normal vector n̂ drawn from midpoint
-        const mx = (A.x + B.x) / 2;
-        const my = (A.y + B.y) / 2;
-        V.drawArrow(ctx, mx, my, mx + c.nx * 54, my + c.ny * 54, {
-          color: P.cyan,
-          width: 3.2,
-          label: "n̂",
-          labelSide: -1,
-          labelOffset: 16,
-        });
-
-        // Centers & labels
-        V.drawHandle(ctx, A.x, A.y, { color: P.blue, radius: 7, hover: hoverTarget === "A", active: dragTarget === "A" });
-        V.drawBadge(ctx, `A (r=${A.r})`, A.x, A.y - A.r - 14, { color: P.blue });
-
-        V.drawHandle(ctx, B.x, B.y, { color: P.green, radius: 7, hover: hoverTarget === "B", active: dragTarget === "B" });
-        V.drawBadge(ctx, `B (r=${B.r})`, B.x, B.y - B.r - 14, { color: P.green });
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("overlap", overlap) + m.render(m.op("=")) + term("rA", rA) + m.render(m.op("+")) + term("rB", rB) + m.render(m.op("−")) + term("d", d) +
+          value("overlap", { widest: "−0.00", color: "c-v" }) + m.render(m.op("=")) + value("rA", { widest: "0.00", color: "c-player" }) + m.render(m.op("+")) +
+          value("rB", { widest: "0.00", color: "c-enemy" }) + m.render(m.op("−")) + value("d", { widest: "0.00", color: "c-d" }),
+        values() {
+          const k = solve();
+          return { overlap: format(k.overlap), rA: format(RA), rB: format(state.b.radius), d: format(k.d) };
+        },
+        verdict: () => solve().overlap > 0.005 ? "Dashed: the balls pushed apart." : "They don't overlap: nothing to do.",
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 6.4, h / 4.4) }),
+        draw,
+        fades: { touching: () => solve().overlap > 0 },
+        // The outlines move out of each other.
+        intro(t) { state.apart = t; },
       });
 
-      function hitTest(pos) {
-        if (Math.hypot(pos.x - B.x, pos.y - B.y) <= B.r) return "B";
-        if (Math.hypot(pos.x - A.x, pos.y - A.y) <= A.r) return "A";
-        return null;
-      }
+      const { figure, handle, start } = scene;
+      const rim = Diagram.radiusControl(scene, { circle: state.b, center: () => state.B, name: "Radius of B", color: "enemy", min: 0.7, max: 1.4, step: 0.1 });
 
-      let offset = { x: 0, y: 0 };
-      V.attachDrag(canvas, {
-        onDown(pos) {
-          cancelSep();
-          const hit = hitTest(pos);
-          if (!hit) return false;
-          dragTarget = hit;
-          const obj = hit === "A" ? A : B;
-          offset = { x: pos.x - obj.x, y: pos.y - obj.y };
-          canvas.style.cursor = "grabbing";
-          stage.redraw();
-          return true;
-        },
-        onDrag(pos) {
-          const obj = dragTarget === "A" ? A : B;
-          obj.x = Math.max(obj.r + 6, Math.min(stage.width - obj.r - 6, pos.x - offset.x));
-          obj.y = Math.max(obj.r + 6, Math.min(stage.height - obj.r - 6, pos.y - offset.y));
-          syncUI();
-          stage.redraw();
-        },
-        onUp() {
-          dragTarget = null;
-          canvas.style.cursor = hoverTarget ? "grab" : "default";
-          stage.redraw();
-        },
-        onHover(pos) {
-          const hit = hitTest(pos);
-          if (hit !== hoverTarget) {
-            hoverTarget = hit;
-            canvas.style.cursor = hit ? "grab" : "default";
-            stage.redraw();
-          }
-        },
-        onLeave() {
-          hoverTarget = null;
-          canvas.style.cursor = "default";
-          stage.redraw();
-        },
-      });
-
-      function runSeparate(ts) {
-        rafId = null;
-        if (!sepAnim) return;
-        if (!sepAnim.start) sepAnim.start = ts;
-        const t = Math.min(1, (ts - sepAnim.start) / 480);
-        const ease = 1 - Math.pow(1 - t, 3);
-        A.x = sepAnim.a0.x + (sepAnim.a1.x - sepAnim.a0.x) * ease;
-        A.y = sepAnim.a0.y + (sepAnim.a1.y - sepAnim.a0.y) * ease;
-        B.x = sepAnim.b0.x + (sepAnim.b1.x - sepAnim.b0.x) * ease;
-        B.y = sepAnim.b0.y + (sepAnim.b1.y - sepAnim.b0.y) * ease;
-        syncUI();
-        stage.redraw();
-        if (t < 1) rafId = requestAnimationFrame(runSeparate);
-        else sepAnim = null;
-      }
-
-      btnSep.addEventListener("click", () => {
-        cancelSep();
-        const c = compute();
-        if (!c.colliding) return;
-        const shift = c.overlap / 2 + 0.5;
-        sepAnim = {
-          start: 0,
-          a0: { x: A.x, y: A.y },
-          b0: { x: B.x, y: B.y },
-          a1: { x: A.x - c.nx * shift, y: A.y - c.ny * shift },
-          b1: { x: B.x + c.nx * shift, y: B.y + c.ny * shift },
+      function draw(g, show, { touching }) {
+        const { A, B } = state, { n, overlap: deep } = solve(), side = { x: -n.y, y: n.x };
+        g.grid();
+        const c = g.toPixel(A);
+        g.add(`<circle cx="${c.x}" cy="${c.y}" r="${RA * g.unit}" fill="var(--player)" fill-opacity=".16" stroke="var(--player)" stroke-width="2.5" opacity="${show.rA}"/>`);
+        rim.draw({ opacity: show.rB });
+        const outline = (at, radius, color) => {
+          const p = g.toPixel(at);
+          g.add(`<circle cx="${p.x}" cy="${p.y}" r="${radius * g.unit}" fill="none" stroke="var(--${color})" stroke-width="2" stroke-dasharray="5 5" opacity="${touching * show.overlap}"/>`);
         };
-        rafId = requestAnimationFrame(runSeparate);
-      });
+        if (deep > 0) {
+          const half = deep / 2 * state.apart, start = add(B, n, -state.b.radius), end = add(A, n, RA);
+          outline(add(A, n, -half), RA, "player");
+          outline(add(B, n, half), state.b.radius, "enemy");
+          // Both ends of the overlap lie on the line between the centers.
+          g.line(start, end, "v", 9, `opacity="${touching * show.overlap}"`);
+          g.label("overlap", overlap, [1, -1].map((i) => ({ at: add(add(start, end), side, 0), i })).map(({ i }) => ({ at: add(add(start, add(end, start, -1), 0.5), side, i * 0.12), toward: Math.atan2(side.y * i, side.x * i), gap: 4 })), { opacity: touching * show.overlap });
+        }
+        g.line(A, B, "d", 3, `opacity="${show.d}"`);
+        g.disc(A, "player", { radius: 11, text: "A" });
+        g.disc(B, "enemy", { radius: 11, text: "B" });
+        g.block(A, 11); g.block(B, 11);
+        g.label("d", d, g.beside(A, B, 5), { opacity: show.d });
+        rim.label(rB, show.rB);
+      }
 
-      btnReset.addEventListener("click", resetPositions);
-      rngRA.addEventListener("input", () => {
-        A.r = parseInt(rngRA.value, 10);
-        syncUI();
-        stage.redraw();
-      });
-      rngRB.addEventListener("input", () => {
-        B.r = parseInt(rngRB.value, 10);
-        syncUI();
-        stage.redraw();
-      });
-
-      requestAnimationFrame(resetPositions);
+      /* Points */
+      const mover = (key, other) => (p) => {
+        const q = figure.keepInside(p, { margin: 14, clearance: CLOSEST * figure.unit, other: state[other] });
+        state.apart = 1;
+        if (Math.hypot(q.x - state[other].x, q.y - state[other].y) > CLOSEST * 0.8) state[key] = q;
+      };
+      const ball = (key, other, color, suggest) => {
+        const move = mover(key, other);
+        handle({
+          name: `Ball ${key}`, color, suggest, min: -3, max: 3, position: () => state[key],
+          drag: move, key: (x, y) => move(add(state[key], { x, y }, 0.1)),
+          describe: () => ({ value: state[key].x, text: `x ${format(state[key].x)}, y ${format(state[key].y)}` }),
+        });
+      };
+      rim.addHandle();
+      ball("A", "B", "player", true);
+      ball("B", "A", "enemy", false);
+      start();
     })();
   </script>
 </body>

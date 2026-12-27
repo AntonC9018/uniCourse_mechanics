@@ -14,11 +14,27 @@ slug: en/balls/theory-collisions
     - Sweep and Prune algorithm
     - KD trees and Quadtrees
 
-<!-- <visualization src="03_multiball_broadphase.html" title="Multi-Ball Physics & Broad-Phase Optimization"> -->
+## Broad phase
 
-[▶ Multi-Ball Physics & Broad-Phase Optimization (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-collisions/)
+Checking every pair of balls is slow when there are many of them.
+The broad phase quickly finds the few pairs that are close enough to touch,
+and only those are then checked exactly.
+
+### Uniform grid
+
+<!-- <visualization src="03_broadphase_grid.html" title="Broad Phase with a Grid"> -->
+
+[▶ Broad Phase with a Grid (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-collisions/#uniform-grid)
 
 <!-- </visualization> -->
 
-Resources:
+### Sweep and prune
+
+<!-- <visualization src="03_sweep_and_prune.html" title="Sweep and Prune"> -->
+
+[▶ Sweep and Prune (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-collisions/#sweep-and-prune)
+
+<!-- </visualization> -->
+
+## Resources
 - [Sweep and prune](https://leanrada.com/notes/sweep-and-prune/)

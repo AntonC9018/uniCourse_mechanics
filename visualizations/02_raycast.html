@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Raycast on a Grid</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(7, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 3px; } }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, clamp, integer, polar } = Diagram;
+      const COLUMNS = 8, ROWS = 5, EIGHTH = Math.PI / 4;
+      const grid = board({ columns: COLUMNS, rows: ROWS, margin: { left: 6, top: 6, right: 6, bottom: 6 } });
+      const start = { point: grid.center({ x: 1, y: 3 }) };
+      const walls = [{ x: 6, y: 3 }, { x: 3, y: 1 }, { x: 5, y: 1 }].map((cell) => ({ point: grid.center(cell) }));
+      // aim: the angle of the direction arrow; shown: how many steps the ray has made
+      const state = { aim: 0, shown: 9 };
+      const same = (a, b) => a.x === b.x && a.y === b.y;
+      function direction() {
+        const p = polar(Math.round(state.aim / EIGHTH) * EIGHTH);
+        return { x: Math.round(p.x), y: Math.round(p.y) };
+      }
+      /** Goes from cell to cell until there is a wall or the grid ends. */
+      function cast(limit = state.shown) {
+        const dir = direction(), from = grid.cell(start.point), path = [];
+        let hit = false;
+        for (let k = 1; k <= limit && !hit; k++) {
+          const next = add(from, dir, k);
+          if (!grid.has(next)) return { dir, from, path, hit, left: true };
+          path.push(next);
+          hit = walls.some((wall) => same(grid.cell(wall.point), next));
+        }
+        return { dir, from, path, hit, left: false };
+      }
+
+      const cell = `<mtext class="c-v">cell</mtext>`, first = `<mtext class="c-player">start</mtext>`, k = m.id("k", "c-d"), dir = `<mtext class="c-a">dir</mtext>`;
+      const TERMS = {
+        cell: { name: "Checked cell", parts: ["path"], formula: cell + m.op("=") + first + m.op("+") + k + m.op("·") + dir,
+          text: `The cells are checked in order. The search ends at the first object, or at the edge of the grid.` },
+        start: { name: "Start", parts: ["start"], formula: first,
+          text: `The cell the ray comes from. It isn't checked itself.` },
+        k: { name: "Step k", parts: ["path"], formula: k,
+          text: `The number of the step: 1, 2, 3… In code, <code>dir</code> is simply added again each time.` },
+        dir: { name: "Direction", parts: ["dir"], formula: dir,
+          text: `The offset to the next cell. It can be straight or diagonal; the search is the same.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("cell", cell) + m.render(m.op("=")) + term("start", first) + m.render(m.op("+")) + term("k", k) + m.render(m.op("·")) + term("dir", dir) +
+          point("c", "", "0") + m.render(m.op("=")) + point("s", "", "0") + m.render(m.op("+")) + value("k", { widest: "0" }) + m.render(m.op("·")) + point("d", "", "0"),
+        values() {
+          const { path, from, dir } = cast(), last = path.at(-1) ?? from;
+          return { cx: integer(last.x), cy: integer(last.y), sx: integer(from.x), sy: integer(from.y), k: integer(path.length), dx: integer(dir.x), dy: integer(dir.y) };
+        },
+        verdict() {
+          const { path, hit } = cast();
+          if (path.length < cast(9).path.length) return "Nothing yet: one more step.";
+          return hit ? `Found an object after ${path.length} ${path.length === 1 ? "step" : "steps"}.` : "Nothing found: these cells are empty.";
+        },
+        view: grid.view,
+        draw,
+        // The ray checks one cell after another.
+        play: { steps: () => cast(9).path.length, set(t) { state.shown = t === 1 ? 9 : Math.ceil(t * cast(9).path.length - 1e-6); } },
+      });
+
+      function draw(g, show) {
+        const { dir, from, path, hit } = cast(), size = Math.min(14, g.unit * 0.36);
+        grid.draw(g, { numbers: false });
+        path.forEach((c, i) => grid.fill(g, c, "v", { fill: hit && i === path.length - 1 ? 0.45 : 0.2, stroke: hit && i === path.length - 1 ? 3 : 0, opacity: show.path }));
+        grid.fill(g, from, "player", { fill: 0.15, opacity: show.start });
+        for (const { point } of walls) g.box(add(point, { x: -0.3, y: -0.3 }), add(point, { x: 0.3, y: 0.3 }), "enemy", { fill: 1, corner: 5 });
+        path.forEach((c, i) => g.text(c, i + 1, { dx: 9, dy: 10, size: 12, color: hit && i === path.length - 1 ? "ink" : "v", bold: true, opacity: show.path }));
+        const middle = grid.center(from), end = path.at(-1);
+        if (end) g.line(middle, grid.center(end), "v", 2, `stroke-dasharray="4 5" opacity="${show.path}"`);
+        g.disc(start.point, "player", { radius: size, opacity: show.start });
+        g.arrow(middle, tip(), "a", { width: 4, gap: 7, opacity: show.dir });
+        g.knob(tip(), { color: "a", opacity: show.dir });
+      }
+
+      /* Points */
+      /** The arrow is as long as one step; at the edge of the grid it is cut off there. */
+      function tip() {
+        const middle = grid.center(grid.cell(start.point)), nearest = Math.round(state.aim / EIGHTH) * EIGHTH;
+        const reach = 1.05 + 0.36 * (Math.abs(Math.sin(2 * nearest)) > 0.5 ? 1 : 0), p = add(middle, polar(state.aim, reach));
+        return { x: clamp(p.x, 0.02, COLUMNS - 0.02), y: clamp(p.y, 0.02, ROWS - 0.02) };
+      }
+      const others = (spot) => () => [start, ...walls].filter((other) => other !== spot).map((other) => grid.cell(other.point));
+      for (const [i, wall] of walls.entries()) grid.addToken(scene, { spot: wall, name: `Object ${i + 1}`, color: "enemy", taken: others(wall) });
+      grid.addToken(scene, { spot: start, name: "Start", color: "player", taken: others(start) });
+      scene.handle({
+        name: "Direction", color: "a", suggest: true, min: -180, max: 180, position: tip,
+        drag(p) {
+          const q = add(p, grid.center(grid.cell(start.point)), -1);
+          if (Math.hypot(q.x, q.y) > 0.15) state.aim = Math.atan2(q.y, q.x);
+        },
+        key(x, y) { state.aim = (Math.round(state.aim / EIGHTH) + x + y) * EIGHTH; },
+        drop: () => add(grid.center(grid.cell(start.point)), direction()),
+        describe: () => ({ value: Math.atan2(direction().y, direction().x) * 180 / Math.PI, text: `${direction().x}, ${direction().y}` }),
+      });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

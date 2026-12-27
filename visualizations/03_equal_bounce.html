@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Collision of Equal Balls</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; gap: 2px 40px; }
+    .formula > span { display: flex; align-items: center; gap: 4px; } .formula .term { padding: 2px 3px; }
+    @media (max-width: 310px) { .formula { font-size: 17px; } .formula > span { gap: 0; } .formula .term { padding: 2px 1px; } }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, add, format, polar } = Diagram;
+      const R = 0.62, LARGEST = 1.6;
+      // angle: the direction from A to B; shown: how much of the new velocities is drawn
+      const state = { angle: 0.45, A: { x: 1.5, y: -0.3 }, B: { x: -0.6, y: 0.9 }, shown: 1, time: 1 };
+      const center = (key) => polar(state.angle, key === "A" ? -R : R);
+      function solve() {
+        const n = polar(state.angle), dv = add(state.A, state.B, -1), closing = dv.x * n.x + dv.y * n.y, j = Math.max(0, closing);
+        return { n, closing, j, A: add(state.A, n, -j), B: add(state.B, n, j) };
+      }
+
+      const sub = (name, key, color, mark = "") => `<msubsup class="${color}">${m.vector(name)}<mi>${key}</mi><mo>${mark}</mo></msubsup>`;
+      const vA = sub("v", "A", "c-v"), vB = sub("v", "B", "c-v"), nA = sub("v", "A", "c-d", "′"), nB = sub("v", "B", "c-d", "′"), n = m.unitVector("n", "c-a"), j = m.id("j", "c-player");
+      const difference = m.paren(vA + m.op("−") + vB);
+      const TERMS = {
+        j: { name: "Closing speed j", parts: ["j"], formula: j + m.op("=") + difference + m.op("·") + n,
+          text: `How fast the balls come closer. If it isn't above zero, they already move apart, so nothing must change.` },
+        dv: { name: "Difference of the velocities", parts: ["before"], formula: difference,
+          text: `How A moves as seen from B.` },
+        n: { name: "Normal n", parts: ["n"], formula: n,
+          text: `The direction from the center of A to the center of B, with length 1. The balls can push each other only along it.` },
+        after: { name: "New velocities", parts: ["after"], formula: nA + m.op("=") + vA + m.op("−") + j + n,
+          text: `B gets the opposite change: ${m.render(vB + m.op("+") + j + n)}. Sideways, across ${m.render(n)}, nothing changes.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => `<span>${term("j", j)}${m.render(m.op("="))}${term("dv", difference)}${m.render(m.op("·"))}${term("n", n)}${m.render(m.op("="))}${value("j", { widest: "−0.00", color: "c-player" })}</span>
+          <span>${term("after", nA)}${m.render(m.op("=") + vA + m.op("−") + j + n)}</span>`,
+        values: () => ({ j: format(solve().closing) }),
+        verdict: () => solve().closing > 0.005 ? "Orange: before. Blue: after." : "Moving apart: no collision.",
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 6.4, h / 4.7) }),
+        draw,
+        fades: { copy: () => state.time < 1, hit: () => solve().closing > 0.005 },
+        // The push turns the old velocities into the new ones.
+        intro(t) { state.shown = t; },
+        // Both balls fly in, collide in the middle of the time, and fly on.
+        play: { length: 3000, set(t) { state.shown = 1; state.time = t; } },
+      });
+
+      const tip = (key) => add(center(key), state[key]);
+      function draw(g, show, { hit, copy }) {
+        const k = solve(), radius = R * g.unit, far = polar(state.angle, 6);
+        g.grid();
+        g.line(add({ x: 0, y: 0 }, far, -1), far, "a", 1.5, `stroke-dasharray="4 6" opacity="${0.7 * show.n}"`);
+        for (const key of ["A", "B"]) g.disc(center(key), key === "A" ? "player" : "enemy", { radius, soft: true });
+        for (const [key, sign] of [["A", -1], ["B", 1]]) {
+          const from = center(key), old = tip(key), next = add(old, k.n, sign * k.j * state.shown);
+          if (k.j > 0) {
+            g.line(old, next, "player", 3, `stroke-dasharray="5 4" opacity="${hit * show.j}"`);
+            g.arrow(from, next, "d", { width: 4, head: 14, opacity: hit * show.after });
+          }
+          g.arrow(from, old, "v", { width: 4, head: 14, gap: 7, opacity: show.before });
+          g.knob(old, { color: "v", opacity: show.before });
+        }
+        g.arrow({ x: 0, y: 0 }, polar(state.angle, 0.5), "a", { width: 3.5, head: 11, opacity: show.n });
+        for (const key of ["A", "B"]) {
+          g.disc(center(key), key === "A" ? "player" : "enemy", { radius: 10, text: key });
+          g.block(center(key), 11);
+          g.block(tip(key), 9);
+        }
+        // Balls that move apart have never been closer, so they start from here.
+        const now = Math.max(k.j > 0 ? -1.4 : 0, (state.time - 0.5) * 2.8);
+        if (copy > 0.02) for (const [key, sign] of [["A", -1], ["B", 1]]) {
+          const at = add(center(key), now < 0 ? state[key] : add(state[key], k.n, sign * k.j), now);
+          g.disc(at, key === "A" ? "player" : "enemy", { radius, opacity: 0.75 * copy });
+        }
+        for (const [key, before, after, sign] of [["A", vA, nA, -1], ["B", vB, nB, 1]]) {
+          const next = add(tip(key), k.n, sign * k.j);
+          const beyond = (to) => { const a = Math.atan2(to.y - center(key).y, to.x - center(key).x); return [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4].map((turn) => ({ at: to, toward: a + turn, gap: 9 })); };
+          g.label(`v${key}`, before, beyond(tip(key)), { opacity: show.before });
+          g.label(`n${key}`, after, k.j > 0.25 ? beyond(next) : [], { opacity: hit * show.after });
+        }
+      }
+
+      /* Points */
+      const aim = (key) => (p) => {
+        const q = add(figure.keepInside(p, { margin: 16, clearance: 0 }), center(key), -1), length = Math.hypot(q.x, q.y);
+        state.shown = 1;
+        if (length > 0.35) state[key] = add({ x: 0, y: 0 }, q, Math.min(1, LARGEST / length));
+      };
+      const turn = (angle) => { state.shown = 1; state.angle = angle; };
+      handle({
+        name: "Direction of the contact", color: "enemy", min: -180, max: 180, position: () => center("B"),
+        drag: (p) => { if (Math.hypot(p.x, p.y) > 0.1) turn(Math.atan2(p.y, p.x)); }, key: (x, y) => turn(state.angle + (y - x) * 0.1),
+        describe: () => ({ value: Diagram.wrapAngle(state.angle) * 180 / Math.PI, text: `${Math.round(Diagram.wrapAngle(state.angle) * 180 / Math.PI)} degrees` }),
+      });
+      for (const key of ["B", "A"]) handle({
+        name: `Velocity of ${key}`, color: "v", suggest: key === "A", min: -LARGEST, max: LARGEST, position: () => tip(key),
+        drag: aim(key), key: (x, y) => aim(key)(add(tip(key), { x, y }, 0.1)),
+        describe: () => ({ value: state[key].x, text: `x ${format(state[key].x)}, y ${format(state[key].y)}` }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

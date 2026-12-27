@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Screen to World</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+    .formula > .row { display: flex; align-items: center; gap: inherit; }
+    .formula > .row:first-child { flex-basis: 100%; justify-content: center; }
+    @media (max-width: 480px) { .formula { gap: 2px 3px; } .formula .column { padding: 1px .6em; } .formula .value { font-size: 15px; } }
+    @media (max-width: 310px) { .formula .column { padding: 1px .45em; } .formula .value { font-size: 14px; } .formula .term { padding: 2px; } }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script src="./shared/camera.js"></script>
+  <script>
+    cameraScene({ inverse: true });
+  </script>
+</body>
+</html>

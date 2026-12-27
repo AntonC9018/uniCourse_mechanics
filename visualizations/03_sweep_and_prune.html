@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sweep and Prune</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 16px; }
+    .formula > span { display: flex; gap: 6px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, add, clamp, format } = Diagram;
+      const WIDTH = 9, HIGH = 3.1, LANES = 2, LANE = 0.42;
+      const balls = [[1.1, 2.3, 0.6], [2, 1, 0.5], [3.7, 2, 0.75], [5.6, 0.9, 0.55], [6.3, 2.3, 0.5], [7.8, 1.3, 0.7]].map(([x, y, r], i) => ({ x, y, r, letter: "ABCDEF"[i] }));
+      // chosen: the ball that is compared with the next one to the right
+      const state = { chosen: 0 };
+      const left = (ball) => ball.x - ball.r, right = (ball) => ball.x + ball.r;
+      function solve() {
+        const sorted = [...balls].sort((a, b) => left(a) - left(b)), pairs = [];
+        // Everything after the first ball that starts too late starts even later.
+        sorted.forEach((a, i) => {
+          for (const b of sorted.slice(i + 1)) {
+            if (left(b) > right(a)) break;
+            pairs.push({ a, b, touch: Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r });
+          }
+        });
+        const at = Math.min(sorted.indexOf(balls[state.chosen]), sorted.length - 2);
+        return { sorted, pairs, a: sorted[at], b: sorted[at + 1] };
+      }
+
+      const next = `<mtext class="c-a">start of next</mtext>`, end = `<mtext class="c-v">end</mtext>`;
+      const TERMS = {
+        compare: { name: "Comparison", parts: ["bars", "pairs"], formula: next + m.op("≤") + end,
+          text: `If the next bar starts before this one ends, the balls may touch: check the pair. If not, skip all the later ones too.` },
+        start: { name: "Start of the next ball", parts: ["bars"], formula: next,
+          text: `The left edge of the next ball. The balls are sorted by it once, and then taken from left to right.` },
+        end: { name: "End of the ball", parts: ["bars"], formula: end,
+          text: `The right edge of the ball: its center plus its radius.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("start", next) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("end", end) +
+          `<span>${value("next", { widest: "D", color: "c-a" })}${value("start", { widest: "0.00", color: "c-a" })}</span>` + value("sign", { widest: "≤", color: "op" }) + `<span>${value("this", { widest: "D", color: "c-v" })}${value("end", { widest: "0.00", color: "c-v" })}</span>`,
+        values() {
+          const { a, b } = solve();
+          return { next: b.letter, this: a.letter, start: format(left(b)), sign: left(b) <= right(a) ? "≤" : ">", end: format(right(a)) };
+        },
+        verdict() {
+          const { pairs } = solve();
+          return `Pairs to check: ${pairs.length} of ${balls.length * (balls.length - 1) / 2}. Touching: ${pairs.filter((pair) => pair.touch).length}.`;
+        },
+        view(w, h) {
+          const unit = Math.min((w - 6) / WIDTH, (h - 8) / (HIGH + LANES * LANE + 0.35));
+          return { unit, ox: (w - WIDTH * unit) / 2, oy: (h + (HIGH - LANES * LANE - 0.35) * unit) / 2 };
+        },
+        draw,
+        // A ball moves sideways, and its bar moves with it.
+        intro(t) { balls[0].x = 4.6 - 3.5 * t; },
+      });
+
+      function draw(g, show) {
+        const { sorted, pairs, a, b } = solve();
+        g.box({ x: 0, y: 0 }, { x: WIDTH, y: HIGH }, "ink", { fill: 0.03 });
+        g.line({ x: 0, y: 0 }, { x: WIDTH, y: 0 }, "dim", 2);
+        // Where bars overlap
+        for (const pair of pairs) g.box({ x: Math.max(left(pair.a), left(pair.b)), y: -LANES * LANE - 0.2 }, { x: Math.min(right(pair.a), right(pair.b)), y: HIGH }, "v", { fill: 0.13, opacity: show.pairs });
+        sorted.forEach((ball, i) => {
+          const color = ball === a ? "v" : ball === b ? "a" : "d", y = -0.2 - (i % LANES) * LANE;
+          for (const x of [left(ball), right(ball)]) g.line({ x, y: ball.y }, { x, y }, color, 1.2, `stroke-dasharray="3 4" opacity="${0.6 * show.bars}"`);
+          g.box({ x: left(ball), y }, { x: right(ball), y: y - LANE * 0.8 }, color, { fill: 0.4, stroke: 1.5, corner: 3, opacity: show.bars });
+          g.text({ x: ball.x, y: y - LANE * 0.4 }, ball.letter, { color: "ink", size: 12, opacity: show.bars });
+        });
+        for (const ball of balls) {
+          const touched = pairs.some((pair) => pair.touch && (pair.a === ball || pair.b === ball));
+          g.disc(ball, touched ? "enemy" : "player", { radius: ball.r * g.unit, soft: true });
+        }
+        for (const pair of pairs) g.line(pair.a, pair.b, pair.touch ? "enemy" : "v", 3, `opacity="${show.pairs}"`);
+        for (const ball of balls) g.disc(ball, "player", { radius: 9, text: ball.letter });
+      }
+
+      balls.forEach((ball, i) => {
+        const move = (p) => {
+          state.chosen = i;
+          ball.x = clamp(p.x, ball.r, WIDTH - ball.r);
+          ball.y = clamp(p.y, ball.r, HIGH - ball.r);
+        };
+        handle({
+          name: `Ball ${ball.letter}`, color: "player", suggest: i === 0, min: 0, max: WIDTH, position: () => ({ x: ball.x, y: ball.y }),
+          drag: move, key: (x, y) => move(add(ball, { x, y }, 0.1)),
+          describe: () => ({ value: ball.x, text: `x ${format(ball.x)}, y ${format(ball.y)}` }),
+        });
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

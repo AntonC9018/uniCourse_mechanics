@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Center of a Cell</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, format, integer } = Diagram;
+      const grid = board({ columns: 5, rows: 3 });
+      const state = { point: grid.center({ x: 2, y: 1 }) };
+      const cell = () => grid.cell(state.point);
+
+      const center = `<mtext class="c-player">center</mtext>`, name = `<mtext class="c-d">cell</mtext>`, half = `<mtext class="c-v">half</mtext>`;
+      const TERMS = {
+        center: { name: "Center", parts: ["center"], formula: center + m.op("=") + name + m.op("+") + half,
+          text: `The middle of the cell. This is where a character standing in the cell is drawn.` },
+        cell: { name: "Cell", parts: ["cell"], formula: name,
+          text: `The coordinates of the cell, which are those of its top-left corner.` },
+        half: { name: "Half a cell", parts: ["half"], formula: half,
+          text: `Half a cell to the right and half a cell down. It is the same for every cell.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("center", center) + m.render(m.op("=")) + term("cell", name) + m.render(m.op("+")) + term("half", half) +
+          point("m", "", "0.0") + m.render(m.op("=")) + point("c", "", "0") + m.render(m.op("+")) + point("h", "", "0.0"),
+        values() {
+          const c = cell(), text = (x) => x.toFixed(1);
+          return { mx: text(c.x + 0.5), my: text(c.y + 0.5), cx: integer(c.x), cy: integer(c.y), hx: "0.5", hy: "0.5" };
+        },
+        view: grid.view,
+        draw,
+        intro(t) { state.point = grid.center({ x: 2 * t, y: t }); },
+      });
+
+      function draw(g, show) {
+        const c = cell(), middle = grid.center(c);
+        grid.draw(g, { at: c, colors: ["d", "d"] });
+        for (let y = 0; y < grid.rows; y++) for (let x = 0; x < grid.columns; x++)
+          if (x !== c.x || y !== c.y) g.arrow({ x, y }, grid.center({ x, y }), "v", { width: 1.5, head: 7, opacity: 0.4 * show.half });
+        grid.fill(g, c, "d", { fill: 0.28, stroke: 2.5, opacity: show.cell });
+        g.player(state.point, { opacity: 0.35 + 0.65 * show.center });
+        g.arrow(c, middle, "v", { width: 4, opacity: show.half });
+        g.disc(c, "d", { radius: 7, opacity: show.cell });
+      }
+
+      grid.addToken(scene, { spot: state, name: "Character", color: "player", suggest: true });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

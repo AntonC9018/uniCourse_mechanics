@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neighbouring Cells</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+    @media (max-width: 480px) { .formula { column-gap: 2px; font-size: 19px; } .formula .term { padding: 2px; } .formula .column { padding: 1px 1em; } }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, clamp, integer, polar } = Diagram;
+      const grid = board({ columns: 6, rows: 3, extent: { left: -1, top: -1, right: 7, bottom: 4 }, margin: { left: 0, top: 4, right: 0, bottom: 4 } });
+      // reach: from the middle of the cell to the point that picks the neighbour
+      const state = { point: grid.center({ x: 2, y: 1 }), reach: { x: 1, y: -1 } };
+      const EIGHTH = Math.PI / 4;
+      /** The offset nearest to the direction of `reach`. */
+      const offset = () => {
+        const p = polar(Math.round(Math.atan2(state.reach.y, state.reach.x) / EIGHTH) * EIGHTH);
+        return { x: Math.round(p.x), y: Math.round(p.y) };
+      };
+      const cell = () => grid.cell(state.point), neighbor = () => add(cell(), offset());
+
+      const name = `<mtext class="c-d">cell</mtext>`, off = `<mtext class="c-v">offset</mtext>`, next = `<mtext class="c-a">neighbour</mtext>`;
+      const TERMS = {
+        next: { name: "Neighbour", parts: ["next"], formula: next + m.op("=") + name + m.op("+") + off,
+          text: `The cell next to it. It may be off the grid, so check that before using it.` },
+        cell: { name: "Cell", parts: ["cell"], formula: name,
+          text: `The cell whose neighbours we want.` },
+        offset: { name: "Offset", parts: ["offset", "next"], formula: off,
+          text: `One step. Four offsets go straight; with −1, 0 and 1 in both parts, there are eight.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("next", next) + m.render(m.op("=")) + term("cell", name) + m.render(m.op("+")) + term("offset", off) +
+          point("n", "", "0") + m.render(m.op("=")) + point("c", "", "0") + m.render(m.op("+")) + point("o", "", "0"),
+        values() {
+          const n = neighbor(), c = cell(), o = offset();
+          return { nx: integer(n.x), ny: integer(n.y), cx: integer(c.x), cy: integer(c.y), ox: integer(o.x), oy: integer(o.y) };
+        },
+        verdict: () => grid.has(neighbor()) ? "On the grid." : "Off the grid: there is no such cell.",
+        view: grid.view,
+        draw,
+        // The offset goes once around.
+        intro(t) { state.reach = polar(-EIGHTH - Math.PI * 2 * (1 - t), 1.2 + 0.2 * t); if (t === 1) state.reach = { x: 1, y: -1 }; },
+      });
+
+      function draw(g, show) {
+        const c = cell(), n = neighbor(), middle = grid.center(c);
+        grid.draw(g, { numbers: false });
+        for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+          const other = add(c, { x, y });
+          if (x || y) grid.fill(g, other, "v", { fill: grid.has(other) ? (x && y ? 0.12 : 0.26) : 0, stroke: grid.has(other) ? 0 : 1.5, extra: `stroke-dasharray="4 4"`, opacity: show.offset });
+        }
+        grid.fill(g, n, "a", { fill: grid.has(n) ? 0.4 : 0.1, stroke: 2.5, opacity: show.next });
+        grid.fill(g, c, "d", { fill: 0.28, stroke: 2.5, opacity: show.cell });
+        g.disc(state.point, "d", { radius: 9, opacity: show.cell });
+        const tip = add(middle, state.reach);
+        g.arrow(middle, tip, "v", { width: 4, gap: 7, opacity: show.offset });
+        g.knob(tip, { color: "v", opacity: show.offset });
+      }
+
+      /* Points */
+      const aim = (p) => {
+        const q = add(p, grid.center(cell()), -1), length = Math.hypot(q.x, q.y);
+        if (length < 0.2) return;
+        state.reach = { x: q.x / length * clamp(length, 0.8, 1.42), y: q.y / length * clamp(length, 0.8, 1.42) };
+      };
+      grid.addToken(scene, { spot: state, name: "Cell", color: "d" });
+      scene.handle({
+        name: "Offset", color: "v", suggest: true, min: -180, max: 180, position: () => add(grid.center(cell()), state.reach),
+        drag: aim, drop: () => grid.center(neighbor()),
+        key(x, y) { const a = Math.atan2(offset().y, offset().x) + (x + y) * EIGHTH, o = polar(a); state.reach = { x: Math.round(o.x), y: Math.round(o.y) }; },
+        describe: () => ({ value: Math.atan2(offset().y, offset().x) * 180 / Math.PI, text: `${offset().x}, ${offset().y}` }),
+      });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

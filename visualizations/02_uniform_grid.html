@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Uniform Grid</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; gap: 0 26px; }
+    .formula > span { display: flex; align-items: center; } .formula .term { padding: 2px 3px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, integer } = Diagram;
+      const COLUMNS = 5, ROWS = 4, APART = COLUMNS + 1.1;
+      const place = { columns: COLUMNS, rows: ROWS };
+      const grid = board({ ...place, extent: { left: 0, top: 0, right: APART + COLUMNS, bottom: ROWS }, margin: { left: 22, top: 24, right: 6, bottom: 6 } });
+      const array = board({ ...place, origin: { x: APART, y: 0 } });
+      const token = (x, y, letter) => ({ point: grid.center({ x, y }), letter });
+      const objects = [token(1, 0, "A"), token(3, 2, "B"), token(0, 3, "C")];
+      const query = token(3, 2);
+      const same = (a, b) => a.x === b.x && a.y === b.y;
+      const at = (cell) => objects.find((object) => same(grid.cell(object.point), cell));
+
+      const x = m.id("x", "c-v"), y = m.id("y", "c-a"), cells = `<mtext>cells</mtext>`;
+      const bracket = (s) => `<mo stretchy="false">${s}</mo>`;
+      const TERMS = {
+        array: { name: "Array", parts: ["array"], formula: cells,
+          text: `One place for every cell of the grid. It holds the object in that cell, or nothing.` },
+        y: { name: "Row y", parts: ["y"], formula: cells + bracket("[") + y + bracket("]"),
+          text: `The first number picks the row.` },
+        x: { name: "Column x", parts: ["x"], formula: cells + bracket("[") + y + bracket("]") + bracket("[") + x + bracket("]"),
+          text: `The second number picks the place in that row. That's all: the other objects are never looked at.` },
+      };
+
+      const scene = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => `<span>${term("array", cells)}${m.render(bracket("["))}${term("y", y)}${m.render(bracket("]") + bracket("["))}${term("x", x)}${m.render(bracket("]"))}</span>
+          <span>${m.render(cells + bracket("["))}${value("y", { widest: "0", color: "c-a" })}${m.render(bracket("]") + bracket("["))}${value("x", { widest: "0", color: "c-v" })}${m.render(bracket("]") + m.op("="))}&nbsp;${value("found", { widest: "null", color: "c-enemy" })}</span>`,
+        values() {
+          const c = grid.cell(query.point);
+          return { x: integer(c.x), y: integer(c.y), found: at(c)?.letter ?? "null" };
+        },
+        verdict: () => at(grid.cell(query.point)) ? "Occupied. One lookup was enough." : "Free. One lookup was enough.",
+        view: grid.view,
+        draw,
+        intro(t) { query.point = grid.center({ x: 3 * t, y: 2 * t }); },
+      });
+
+      function draw(g, show) {
+        const c = grid.cell(query.point), size = Math.min(12, g.unit * 0.34);
+        grid.draw(g, { at: c });
+        array.draw(g, { at: c, opacity: show.array });
+        for (let i = 0; i < COLUMNS; i++) array.fill(g, { x: i, y: c.y }, "a", { fill: 0.2, opacity: show.y });
+        for (let i = 0; i < ROWS; i++) if (i !== c.y) array.fill(g, { x: c.x, y: i }, "v", { fill: 0.14, opacity: show.x });
+        grid.fill(g, c, "d", { fill: 0.25, stroke: 2.5 });
+        array.fill(g, c, "d", { fill: 0.25, stroke: 2.5, opacity: show.array });
+        for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
+          const found = at({ x: column, y: row }), middle = add(array.center({ x: column, y: row }), { x: APART, y: 0 });
+          g.text(middle, found?.letter ?? "·", { color: found ? "enemy" : "dim", size: found ? size * 1.5 : 14, italic: !!found, opacity: show.array });
+        }
+        for (const { point, letter } of objects) g.disc(point, "enemy", { radius: size, text: letter });
+        const p = g.toPixel(query.point);
+        g.add(`<circle cx="${p.x}" cy="${p.y}" r="${size + 3}" fill="none" stroke="var(--d)" stroke-width="3"/>`);
+      }
+
+      for (const object of objects) grid.addToken(scene, { spot: object, name: `Object ${object.letter}`, color: "enemy",
+        taken: () => objects.filter((other) => other !== object).map((other) => grid.cell(other.point)) });
+      grid.addToken(scene, { spot: query, name: "Cell to check", color: "d", suggest: true });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

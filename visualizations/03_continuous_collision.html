@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Continuous Collision Detection</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, add, clamp, format } = Diagram;
+      const RA = 0.4, RB = 0.6, R = RA + RB, SHORTEST = 1.2, LONGEST = 5.6;
+      // time: how far the moving copy is along the step, from 0 to 1
+      const state = { A: { x: -3, y: -1 }, v: { x: 5.2, y: 0.9 }, B: { x: 0.5, y: 0.1 }, time: 1 };
+      function solve() {
+        const { A, v, B } = state, D = add(B, A, -1), speed = Math.hypot(v.x, v.y), dir = { x: v.x / speed, y: v.y / speed };
+        const p = D.x * dir.x + D.y * dir.y, foot = add(A, dir, p), h = Math.hypot(B.x - foot.x, B.y - foot.y);
+        const crosses = h < R && p > 0, q = crosses ? Math.sqrt(R * R - h * h) : 0, s = p - q;
+        const contact = add(A, dir, s), hit = crosses && s <= speed, t = s / speed;
+        // After the hit: equal balls, B at rest. The part of v along the line between the centers goes over to B.
+        const n = add(B, contact, -1), along = (v.x * n.x + v.y * n.y) / (R * R);
+        const vB = { x: n.x * along, y: n.y * along }, vA = add(v, vB, -1);
+        return { speed, dir, p, q, s, h, foot, crosses, hit, contact, t, vA, vB, endA: add(contact, vA, 1 - t), endB: add(B, vB, 1 - t) };
+      }
+
+      const s = m.id("s", "c-player"), p = m.id("p", "c-d"), q = m.id("q", "c-a"), h = m.id("h", "c-sight");
+      const square = (x) => `<msup>${x}<mn>2</mn></msup>`;
+      const TERMS = {
+        s: { name: "Way to the contact", parts: ["s"], formula: s + m.op("=") + p + m.op("−") + q,
+          text: `How far the ball can go until they touch. If ${m.render(s)} is longer than the whole step, there is no hit in this frame.` },
+        p: { name: "Way to the closest point", parts: ["p"], formula: p,
+          text: `The way to the point of the path nearest to B: the projection of the line from A to B on the velocity.` },
+        q: { name: "Way back", parts: ["q"], formula: q + m.op("=") + `<msqrt>${square(m.paren(`<msub><mi>r</mi><mi>A</mi></msub><mo>+</mo><msub><mi>r</mi><mi>B</mi></msub>`))}<mo>−</mo>${square(h)}</msqrt>`,
+          text: `They touch earlier, when the centers are both radii apart. That is the long side of the right triangle.` },
+        rest: { name: "Rest of the step", parts: ["rest"], formula: "<mtext>rest</mtext>" + m.op("=") + "<mn>1</mn>" + m.op("−") + s + m.op("/") + m.length(m.vector("v", "c-v")),
+          text: `The step isn't over at the contact. For the rest of it, both balls move on with their new velocities (the thin arrows).` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("s", s) + m.render(m.op("=")) + term("p", p) + m.render(m.op("−")) + term("q", q) +
+          value("s", { widest: "0.00", color: "c-player" }) + m.render(m.op("=")) + value("p", { widest: "−0.00", color: "c-d" }) + m.render(m.op("−")) + value("q", { widest: "0.00", color: "c-a" }),
+        values() {
+          const k = solve();
+          return { p: format(k.p), q: k.crosses ? format(k.q) : "–", s: k.crosses ? format(k.s) : "–" };
+        },
+        verdict() {
+          const k = solve();
+          if (k.hit) { const done = Math.round(k.t * 100); return `${done}% to the contact, ${100 - done}% after it.`; }
+          return k.crosses ? "They would touch, but not in this step." : k.p <= 0 ? "The ball moves away: no hit." : "The ball passes by: no hit.";
+        },
+        view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 8, h / 4.2) }),
+        draw,
+        fades: { hit: () => solve().hit, crosses: () => solve().crosses, copy: () => state.time < 1 },
+        // A copy flies to the contact, and then both balls move on.
+        play: { length: 2600, set(t) { state.time = t; } },
+      });
+
+      const tip = () => add(state.A, state.v);
+      function draw(g, show, { hit, crosses, copy }) {
+        const { A, B, v, time } = state, k = solve(), a = RA * g.unit, b = RB * g.unit;
+        const side = { x: -k.dir.y, y: k.dir.x }, above = (k.foot.x - B.x) * side.x + (k.foot.y - B.y) * side.y > 0 ? 1 : -1;
+        g.grid();
+        // The path of the whole ball
+        for (const i of [1, -1]) g.line(add(A, side, i * RA), add(tip(), side, i * RA), "v", 1.5, `opacity=".5"`);
+        const c = g.toPixel(B);
+        g.add(`<circle cx="${c.x}" cy="${c.y}" r="${R * g.unit}" fill="none" stroke="var(--a)" stroke-width="1.5" stroke-dasharray="4 5" opacity="${0.8 * show.q}"/>`);
+        g.disc(B, "enemy", { radius: b, soft: true });
+        g.arrow(A, tip(), "v", { width: 3, head: 14, gap: 7 });
+        g.disc(tip(), "v", { radius: a, soft: true, opacity: 0.35 });
+        if (k.crosses) {
+          g.line(B, k.foot, "sight", 2, `stroke-dasharray="4 4" opacity="${crosses * show.q}"`);
+          g.line(B, k.contact, "a", 2.5, `opacity="${crosses * show.q}"`);
+          g.line(k.contact, k.foot, "a", 6, `opacity="${crosses * show.q}"`);
+          g.disc(k.contact, "player", { radius: a, soft: true, opacity: (0.4 + 0.6 * hit) * show.s });
+        }
+        // The measured ways, next to the path
+        const shift = add({ x: 0, y: 0 }, side, above * (RA + 0.16));
+        if (k.p > 0.3) g.arrow(add(A, shift), add(k.foot, shift), "d", { width: 2.5, head: 10, opacity: show.p });
+        if (k.crosses && k.s > 0.05) g.line(A, k.contact, "player", 6, `opacity="${crosses * show.s}"`);
+        g.disc(k.foot, "d", { radius: 4, opacity: show.p });
+        g.disc(A, "player", { radius: a, text: "A" });
+        g.disc(B, "enemy", { radius: 10, text: "B" });
+        g.knob(tip(), { color: "v" });
+        if (k.hit) {
+          for (const [from, end, color, radius] of [[k.contact, k.endA, "player", a], [B, k.endB, "enemy", b]]) {
+            g.disc(end, color, { radius, soft: true, opacity: 0.8 * hit * show.rest });
+            g.arrow(from, end, "ink", { width: 3, head: 11, opacity: hit * show.rest });
+          }
+        }
+        if (copy > 0.02) {
+          const late = k.hit ? Math.max(0, time - k.t) : 0;
+          g.disc(late ? add(k.contact, k.vA, late) : add(A, v, time), "player", { radius: a, text: "A", opacity: 0.85 * copy });
+          if (late) g.disc(add(B, k.vB, late), "enemy", { radius: b, text: "B", opacity: 0.85 * copy });
+        }
+
+        g.block(A, a); g.block(B, 10); g.block(tip(), 9);
+        if (k.p > 0.3) g.label("p", p, g.beside(add(A, shift), add(k.foot, shift), 3), { opacity: show.p });
+        if (k.crosses) {
+          g.label("q", q, g.beside(k.contact, k.foot, 5), { opacity: show.q });
+          g.label("h", h, k.h > 0.35 ? g.beside(B, k.foot, 4) : [], { opacity: show.q });
+          g.label("s", s, k.s > 0.6 ? g.beside(add(A, k.dir, RA), k.contact, 5) : [], { opacity: show.s });
+        }
+      }
+
+      /* Points */
+      const inside = (p) => figure.keepInside(p, { margin: 18, clearance: 0 });
+      const apart = (R + 0.12);
+      const away = (p, from) => {
+        const d = add(p, from, -1), length = Math.hypot(d.x, d.y);
+        return length >= apart ? p : null;
+      };
+      const moveA = (p) => {
+        const q = away(add(inside(add(inside(p), state.v)), state.v, -1), state.B);
+        if (q) state.A = q;
+      };
+      const moveB = (p) => { const q = away(inside(p), state.A); if (q) state.B = q; };
+      const aim = (p) => {
+        const d = add(inside(p), state.A, -1), length = Math.hypot(d.x, d.y);
+        if (length >= SHORTEST && length <= LONGEST) state.v = d;
+      };
+      const place = (p) => `x ${format(p.x)}, y ${format(p.y)}`;
+      handle({
+        name: "Ball B", color: "enemy", min: -4, max: 4, position: () => state.B,
+        drag: moveB, key: (x, y) => moveB(add(state.B, { x, y }, 0.1)), describe: () => ({ value: state.B.x, text: place(state.B) }),
+      });
+      handle({
+        name: "Ball A", color: "player", min: -4, max: 4, position: () => state.A,
+        drag: moveA, key: (x, y) => moveA(add(state.A, { x, y }, 0.1)), describe: () => ({ value: state.A.x, text: place(state.A) }),
+      });
+      handle({
+        name: "Step", color: "v", suggest: true, min: -LONGEST, max: LONGEST, position: tip,
+        drag: aim, key: (x, y) => aim(add(tip(), { x, y }, 0.1)), describe: () => ({ value: state.v.x, text: place(state.v) }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>
