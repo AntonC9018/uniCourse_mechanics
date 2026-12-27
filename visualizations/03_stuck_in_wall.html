@@ -51,7 +51,7 @@
         values: () => ({}),
         verdict() {
           const left = outAfter(run(false)), right = outAfter(run(true));
-          return left < 0 ? `Left: stuck in the wall. Right: out in frame ${right}.` : `Both are out in frame ${right}. Try a faster ball.`;
+          return left < 0 ? `Left: stuck. Right: out in frame ${right}.` : `Both get out. Try a faster ball.`;
         },
         view(w, h) {
           const across = APART + WIDTH, unit = Math.min((w - 28) / across, 62);

@@ -176,7 +176,7 @@ async function run(scene, size, motion) {
 
 /** Runs the jobs, a few at a time. */
 const runAll = (jobs, atOnce) => Promise.all(Array.from({ length: atOnce }, async () => { while (jobs.length) await run(...jobs.shift()); }));
-await runAll(scenes.flatMap((scene) => SIZES.map((size) => [scene, size, false])), 8);
+await runAll(scenes.flatMap((scene) => SIZES.map((size) => [scene, size, false])), 20);
 // These measure time, so the machine must not be busy with the others.
 await runAll(scenes.map((scene) => [scene, SIZES[1], true]), 4);
 await browser.close();

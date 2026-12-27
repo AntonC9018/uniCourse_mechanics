@@ -8,8 +8,8 @@
   <style>
     .formula { display: flex; flex-wrap: wrap; gap: 2px 34px; }
     .formula > span { display: flex; align-items: center; gap: 4px; } .formula .term { padding: 2px 3px; }
-    @media (max-width: 480px) { .formula { font-size: 18px; } }
-    @media (max-width: 310px) { .formula { font-size: 16px; } .formula > span { gap: 1px; } }
+    @media (max-width: 480px) { .formula { font-size: 17px; } .formula > span { gap: 2px; } .formula .term { padding: 2px; } }
+    @media (max-width: 310px) { .formula { font-size: 15px; } .formula > span { gap: 0; } .formula .term { padding: 2px 1px; } }
   </style>
 </head>
 <body>
@@ -43,8 +43,8 @@
           text: `How fast the balls come closer. If it isn't above zero, they never collide.` },
         masses: { name: "Masses", parts: ["masses"], formula: inverse,
           text: `Heavy balls make this small and the impulse large. The lighter ball limits it most.` },
-        after: { name: "New velocities", parts: ["after"], formula: v("A", "c-d", "′") + m.op("=") + v("A") + m.op("−") + m.frac(J, mass("A")) + `<mspace width="1em"/>` + v("B", "c-d", "′") + m.op("=") + v("B") + m.op("+") + m.frac(J, mass("B")),
-          text: `The same impulse changes a heavy ball less than a light one.` },
+        after: { name: "New velocities", parts: ["after"], formula: v("A", "c-d", "′") + m.op("=") + v("A") + m.op("−") + m.frac(J, mass("A")) ,
+          text: `B gets the opposite change, divided by its own mass. So a heavy ball changes less than a light one.` },
       };
 
       const { figure, handle, start } = Diagram.scene({
@@ -56,9 +56,9 @@
         values: () => ({ J: format(solve().J) }),
         verdict() {
           const { mA, mB, vA, vB } = state, k = solve();
-          if (k.closing <= 0) return "A doesn't catch up with B: no collision.";
+          if (k.closing <= 0) return "They never meet: no collision.";
           const energy = (a, b) => mA * a * a + mB * b * b, lost = 1 - energy(k.A, k.B) / energy(vA, vB);
-          return `Momentum stays ${format(mA * vA + mB * vB)}. Energy lost: ${Math.round(lost * 100)}%.`;
+          return `Momentum: ${format(mA * vA + mB * vB)}. Energy lost: ${Math.round(lost * 100)}%.`;
         },
         view: (w, h) => ({ ox: w / 2, oy: h / 2, unit: Math.min(w / 8.2, h / 4.9) }),
         draw,
