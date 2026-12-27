@@ -42,15 +42,21 @@ slug: en/balls/lab
   which arises when the ball fully passes outside the wall
   and has its speed reduced.
 
-  <details>
-  <summary>How?</summary>
+<details>
+<summary>How?</summary>
 
-  The simplest fix is to remember if you've passed the wall this frame,
-  and check that again before changing sign.
+The simplest fix is to remember if you've passed the wall this frame,
+and check that again before changing sign.
 
-  Another better fix is to only invert the velocity if it's
-  going toward the outside of the scene.
-  </details>
+Another better fix is to only invert the velocity if it's
+going toward the outside of the scene.
+
+<!-- <visualization src="03_stuck_in_wall.html" title="Stuck in the Wall"> -->
+
+[▶ Stuck in the Wall (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#13-collision-with-walls)
+
+<!-- </visualization> -->
+</details>
 
 ### 1.4. Add another ball
 
@@ -71,9 +77,15 @@ Optionally:
 - Fix up the objects' positions by moving them in separate directions along the normal until they barely touch.
 - Prevent repetitive collision responses by only doing it if the objects' velocities point toward each other (use dot product).
 
-<!-- <visualization src="03_circle_collision_mtv.html" title="Circle-Circle Collision & MTV Separation"> -->
+<!-- <visualization src="03_equal_bounce.html" title="Collision of Equal Balls"> -->
 
-[▶ Circle-Circle Collision & MTV Separation (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#21-no-mass)
+[▶ Collision of Equal Balls (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#21-no-mass)
+
+<!-- </visualization> -->
+
+<!-- <visualization src="03_circle_collision_mtv.html" title="Pushing Two Balls Apart"> -->
+
+[▶ Pushing Two Balls Apart (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#21-no-mass)
 
 <!-- </visualization> -->
 
@@ -88,11 +100,12 @@ Optionally:
 Advanced:
 - Implement energy loss during a collision event (non-elastic collisions).
 
-<!-- <visualization src="03_elastic_impulse.html" title="Elastic & Inelastic Collision Impulse"> -->
+<!-- <visualization src="03_elastic_impulse.html" title="Collision with Mass"> -->
 
-[▶ Elastic & Inelastic Collision Impulse (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#22-momentum)
+[▶ Collision with Mass (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#22-momentum)
 
 <!-- </visualization> -->
+
   
 ### 2.3. Broad phase optimizations
 
@@ -103,7 +116,6 @@ Optionally:
 - Implement partitioning by constructing a KD-tree.
 - Implement partitioning by constructing a Quadtree.
 
-
 ### 2.4. (Advanced, Optional) Continuous Collision Detection
 
 - Try setting the objects' velocity to a high value 
@@ -111,6 +123,12 @@ Optionally:
   Set up a test for this.
   This is called tunneling.
 - Solve tunneling by doing continuous collision detection.
+
+<!-- <visualization src="03_continuous_collision.html" title="Continuous Collision Detection"> -->
+
+[▶ Continuous Collision Detection (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/lab/#24-advanced-optional-continuous-collision-detection)
+
+<!-- </visualization> -->
 
 ## 3. Newtonian physics
 

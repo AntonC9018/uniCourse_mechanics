@@ -174,8 +174,11 @@ async function run(scene, size, motion) {
   for (const [text, count] of lines) console.log(`       ${text} (${count} of ${states})`);
 }
 
-const jobs = scenes.flatMap((scene) => [...SIZES.map((size) => [scene, size, false]), [scene, SIZES[1], true]]);
-await Promise.all(Array.from({ length: 8 }, async () => { while (jobs.length) await run(...jobs.shift()); }));
+/** Runs the jobs, a few at a time. */
+const runAll = (jobs, atOnce) => Promise.all(Array.from({ length: atOnce }, async () => { while (jobs.length) await run(...jobs.shift()); }));
+await runAll(scenes.flatMap((scene) => SIZES.map((size) => [scene, size, false])), 8);
+// These measure time, so the machine must not be busy with the others.
+await runAll(scenes.map((scene) => [scene, SIZES[1], true]), 4);
 await browser.close();
 server.close();
 if (!scenes.length) { console.error("No scenes found."); failed = true; }

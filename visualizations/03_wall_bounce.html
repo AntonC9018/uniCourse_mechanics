@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bouncing off a Wall</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(3, auto); column-gap: 18px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, add, clamp, format } = Diagram;
+      const W = 7, H = 4, R = 0.42, LARGEST = 2.2, SHORTEST = 0.8, AFTER = 1.6;
+      // time: where the moving copy is, from 0 (at the ball) to 1 (after the bounce)
+      const state = { p: { x: 3.4, y: 1.1 }, v: { x: 1.6, y: 0.9 }, time: 1 };
+      /** The first wall the ball reaches, and where. */
+      function solve() {
+        const { p, v } = state;
+        const until = (x, speed, size) => speed > 0 ? (size - R - x) / speed : speed < 0 ? (R - x) / speed : Infinity;
+        const tx = until(p.x, v.x, W), ty = until(p.y, v.y, H), side = tx <= ty, t = Math.min(tx, ty);
+        const after = side ? { x: -v.x, y: v.y } : { x: v.x, y: -v.y };
+        const contact = add(p, v, t);
+        const wall = side ? { x: v.x > 0 ? W : 0, y: contact.y } : { x: contact.x, y: v.y > 0 ? H : 0 };
+        return { t, side, after, contact, wall, name: side ? (v.x > 0 ? "Right" : "Left") : (v.y > 0 ? "Top" : "Bottom") };
+      }
+
+      const v = m.vector("v", "c-v"), next = `<msup class="c-d">${m.vector("v")}<mo>′</mo></msup>`;
+      const TERMS = {
+        v: { name: "Velocity before", parts: ["before"], formula: v,
+          text: `The velocity on the way to the wall.` },
+        bounce: { name: "Bounce", parts: ["contact"], formula: m.op("→"),
+          text: `The ball touches the wall when its center is one radius away. Then the part that points into the wall changes its sign.` },
+        next: { name: "Velocity after", parts: ["after"], formula: next,
+          text: `The velocity after the bounce. The part along the wall is the same as before.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value, point) => term("v", v) + term("bounce", m.op("→")) + term("next", next) + point("v", "c-v") + m.render(m.op("→")) + point("n", "c-d"),
+        values() {
+          const { after } = solve();
+          return { vx: format(state.v.x), vy: format(state.v.y), nx: format(after.x), ny: format(after.y) };
+        },
+        verdict() {
+          const { side, name } = solve();
+          return `${name} wall: ${side ? "x" : "y"} changes its sign.`;
+        },
+        view(w, h) {
+          const unit = Math.min((w - 20) / W, (h - 20) / H);
+          return { unit, ox: (w - W * unit) / 2, oy: (h + H * unit) / 2 };
+        },
+        draw,
+        fades: { copy: () => state.time < 1 },
+        // A copy of the ball flies to the wall and back.
+        intro(t) { state.time = t; },
+      });
+
+      function draw(g, show, { copy }) {
+        const { p, v: u, time } = state, { t, after, contact, wall, side } = solve(), radius = R * g.unit;
+        const speed = Math.hypot(u.x, u.y), away = AFTER + 0.4, end = add(contact, after, away / speed);
+        const inside = { x: clamp(end.x, R, W - R), y: clamp(end.y, R, H - R) };
+        g.box({ x: 0, y: 0 }, { x: W, y: H }, "ink", { fill: 0.03 });
+        g.box({ x: 0, y: 0 }, { x: W, y: H }, "dim", { fill: 0, stroke: 3 });
+        const edge = side ? [{ x: wall.x, y: 0 }, { x: wall.x, y: H }] : [{ x: 0, y: wall.y }, { x: W, y: wall.y }];
+        g.line(...edge, "a", 5, `opacity="${show.contact}"`);
+        g.line(p, contact, "v", 2, `stroke-dasharray="4 5" opacity="${0.8 * show.before}"`);
+        g.disc(contact, "a", { radius, soft: true, opacity: show.contact });
+        g.line(contact, wall, "a", 2.5, `opacity="${show.contact}"`);
+        g.arrow(contact, inside, "d", { width: 4, head: 15, opacity: show.after });
+        g.disc(p, "player", { radius });
+        g.arrow(p, tip(), "v", { width: 4, head: 15, gap: 7, opacity: show.before });
+        g.knob(tip(), { color: "v", opacity: show.before });
+        if (copy > 0.02) {
+          const whole = t + away / speed, now = time * whole;
+          const at = now < t ? add(p, u, now) : add(contact, after, now - t);
+          g.disc({ x: clamp(at.x, R, W - R), y: clamp(at.y, R, H - R) }, "player", { radius, opacity: 0.6 * copy });
+        }
+        g.block(p, radius);
+        g.block(contact, radius);
+        g.label("v", v, g.beside(p, tip()), { opacity: show.before });
+        g.label("next", next, g.beside(contact, inside), { opacity: show.after });
+        g.label("r", m.id("r", "c-a"), g.beside(contact, wall, 3), { opacity: show.contact });
+      }
+
+      /* Points */
+      const tip = () => add(state.p, state.v);
+      const fit = (p, edge) => ({ x: clamp(p.x, edge, W - edge), y: clamp(p.y, edge, H - edge) });
+      const move = (p) => {
+        // The end of the arrow has to stay in the room too.
+        const q = add(fit(add(fit(p, R), state.v), 0.15), state.v, -1);
+        state.time = 1;
+        state.p = fit(q, R);
+      };
+      const aim = (p) => {
+        const q = add(fit(p, 0.15), state.p, -1), length = Math.hypot(q.x, q.y);
+        state.time = 1;
+        if (length >= SHORTEST) state.v = add({ x: 0, y: 0 }, q, Math.min(1, LARGEST / length));
+      };
+      handle({
+        name: "Ball", color: "player", min: 0, max: W, position: () => state.p,
+        drag: move, key: (x, y) => move(add(state.p, { x, y }, 0.1)),
+        describe: () => ({ value: state.p.x, text: `x ${format(state.p.x)}, y ${format(state.p.y)}` }),
+      });
+      handle({
+        name: "Velocity", color: "v", suggest: true, min: -LARGEST, max: LARGEST, position: tip,
+        drag: aim, key: (x, y) => aim(add(tip(), { x, y }, 0.1)),
+        describe: () => ({ value: state.v.x, text: `x ${format(state.v.x)}, y ${format(state.v.y)}` }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

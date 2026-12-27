@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tunneling</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { grid-template-columns: repeat(5, auto); column-gap: 12px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, clamp, format } = Diagram;
+      const LENGTH = 9, R = 0.45, WALL = 5, THINNEST = 0.2, THICKEST = 1.4, SLOWEST = 0.7, FASTEST = 3, EDGE = R + 0.1;
+      // time: how many frames the moving copy has made
+      const state = { x: 1, v: 2.6, thick: 0.3, time: Infinity };
+      const reach = () => state.thick + 2 * R;
+      function solve() {
+        const frames = [];
+        let hit = -1;
+        for (let i = 0; hit < 0; i++) {
+          const x = state.x + i * state.v;
+          if (x > LENGTH - EDGE) break;
+          frames.push(x);
+          if (x > WALL - R && x < WALL + state.thick + R) hit = i;
+        }
+        return { frames, hit };
+      }
+
+      const v = m.id("v", "c-v"), t = m.id("t", "c-a"), two = `<mn>2</mn><mi class="c-player">r</mi>`;
+      const TERMS = {
+        v: { name: "Step v", parts: ["v"], formula: v,
+          text: `How far the ball moves in one frame. Nothing is checked between two frames.` },
+        compare: { name: "Comparison", parts: ["v", "band"], formula: v + m.op("<") + t + m.op("+") + two,
+          text: `If this is true, some frame always touches the wall. If not, the ball may jump over it: it depends on where it starts.` },
+        t: { name: "Wall thickness t", parts: ["wall"], formula: t,
+          text: `How thick the wall is. A thin wall is easier to jump over.` },
+        r: { name: "Ball diameter 2r", parts: ["band"], formula: two,
+          text: `The ball touches the wall already when its center is one radius away, on either side. So the purple zone is wider than the wall.` },
+      };
+
+      const { handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => term("v", v) + term("compare", `<span class="sign" data-value="sign"></span>`) + term("t", t) + m.render(m.op("+")) + term("r", two) +
+          value("v", { widest: "0.00", color: "c-v" }) + value("sign", { widest: "<", color: "op" }) + value("t", { widest: "0.00", color: "c-a" }) + m.render(m.op("+")) + value("r", { widest: "0.00", color: "c-player" }),
+        values: () => ({ v: format(state.v), sign: state.v < reach() ? "<" : "≥", t: format(state.thick), r: format(2 * R) }),
+        verdict() {
+          const { hit } = solve();
+          return hit >= 0 ? `Frame ${hit} touches the wall: hit noticed.` : "The ball jumps over the wall, unnoticed.";
+        },
+        view(w, h) {
+          const unit = Math.min((w - 4) / LENGTH, h / 3);
+          return { unit, ox: (w - LENGTH * unit) / 2, oy: h / 2 };
+        },
+        draw,
+        fades: { copy: () => state.time !== Infinity },
+        intro(t) { state.time = t === 1 ? Infinity : t * 3; },
+      });
+
+      function draw(g, show, { copy }) {
+        const { frames, hit } = solve(), radius = R * g.unit, tall = 1.25;
+        g.line({ x: 0, y: 0 }, { x: LENGTH, y: 0 }, "line", 1.5);
+        g.box({ x: WALL - R, y: -tall }, { x: WALL + state.thick + R, y: tall }, "a", { fill: 0.13, stroke: 1.5, extra: `stroke-dasharray="4 4"`, opacity: show.band });
+        g.box({ x: WALL, y: -tall }, { x: WALL + state.thick, y: tall }, "a", { fill: 0.75, opacity: show.wall });
+        frames.forEach((x, i) => {
+          const at = { x, y: 0 };
+          if (i) g.disc(at, i === hit ? "enemy" : "player", { radius, soft: true });
+          else g.disc(at, "player", { radius });
+          g.disc(at, i === hit ? "enemy" : i ? "player" : "on-player", { radius: 3 });
+          g.text(at, i, { dy: radius + 13, color: i === hit ? "enemy" : "dim", bold: i === hit });
+        });
+        g.arrow({ x: state.x, y: 0 }, { x: state.x + state.v, y: 0 }, "v", { width: 4, head: 14, gap: 7, opacity: show.v });
+        g.knob({ x: state.x + state.v, y: 0 }, { color: "v", opacity: show.v });
+        g.knob({ x: WALL + state.thick, y: tall - 0.25 }, { color: "a", opacity: show.wall });
+        if (copy > 0.02 && state.time !== Infinity) {
+          const step = Math.min(Math.floor(state.time), frames.length - 1); // it jumps, like the real one
+          g.disc({ x: frames[step], y: 0 }, "player", { radius, opacity: copy });
+        }
+        g.label("v", v, [{ at: { x: state.x + Math.max(state.v / 2, R + 0.15), y: 0 }, toward: Math.PI / 2, gap: 6 }], { opacity: show.v });
+        g.label("t", t, [{ at: { x: WALL + state.thick / 2, y: tall }, toward: Math.PI / 2, gap: 2 }], { opacity: show.wall });
+      }
+
+      /* Points */
+      const settle = (change) => (...args) => { state.time = Infinity; change(...args); };
+      const move = settle((x) => { state.x = clamp(x, EDGE, Math.min(WALL - R - 0.05, LENGTH - EDGE - state.v)); });
+      const speed = settle((v) => { state.v = clamp(v, SLOWEST, Math.min(FASTEST, LENGTH - EDGE - state.x)); });
+      const thicken = settle((t) => { state.thick = clamp(t, THINNEST, THICKEST); });
+      handle({
+        name: "Ball", color: "player", min: 0, max: WALL, position: () => ({ x: state.x, y: 0 }),
+        drag: (p) => move(p.x), key: (x) => move(state.x + x * 0.1),
+        describe: () => ({ value: state.x, text: format(state.x) }),
+      });
+      handle({
+        name: "Step", color: "v", suggest: true, min: SLOWEST, max: FASTEST, position: () => ({ x: state.x + state.v, y: 0 }),
+        drag: (p) => speed(p.x - state.x), key: (x, y) => speed(state.v + (x + y) * 0.1),
+        describe: () => ({ value: state.v, text: format(state.v) }),
+      });
+      handle({
+        name: "Wall thickness", color: "a", min: THINNEST, max: THICKEST, position: () => ({ x: WALL + state.thick, y: 1 }),
+        drag: (p) => thicken(p.x - WALL), key: (x, y) => thicken(state.thick + (x + y) * 0.1),
+        describe: () => ({ value: state.thick, text: format(state.thick) }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

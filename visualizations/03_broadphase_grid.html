@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Broad Phase with a Grid</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; gap: 2px 40px; }
+    .formula > span { display: flex; align-items: center; gap: 6px; }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, board, add, format, integer } = Diagram;
+      const R = 0.42, COLUMNS = 8, ROWS = 4;
+      const grid = board({ columns: COLUMNS, rows: ROWS, margin: { left: 5, top: 5, right: 5, bottom: 5 } });
+      const balls = [[1.4, 1.5], [2.1, 1.9], [0.6, 3.3], [3.5, 0.6], [4.6, 3.3], [5.3, 2.7], [6.6, 0.7], [7.4, 1.6], [7.3, 3.5]].map(([x, y]) => ({ x, y }));
+      // chosen: the ball whose surroundings are shown
+      const state = { chosen: 0 };
+      /** Pairs of balls in the same cell or in cells next to each other. */
+      function solve() {
+        const pairs = [];
+        balls.forEach((a, i) => balls.slice(i + 1).forEach((b, k) => {
+          const p = grid.cell(a), q = grid.cell(b);
+          if (Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) <= 1) pairs.push({ a, b, i, k: i + 1 + k, touch: Math.hypot(a.x - b.x, a.y - b.y) < 2 * R });
+        }));
+        return pairs;
+      }
+
+      const all = `<mtext>all pairs</mtext>`, near = `<mtext class="c-v">to check</mtext>`, n = m.id("n", "c-d");
+      const count = m.frac(n + m.paren(n + m.op("−") + "<mn>1</mn>"), "<mn>2</mn>");
+      const TERMS = {
+        near: { name: "Pairs to check", parts: ["near", "cells"], formula: near,
+          text: `Only balls in the same cell or in cells next to it can touch, because a cell is wider than a ball. The lines show these pairs.` },
+        all: { name: "All pairs", parts: ["balls"], formula: all + m.op("=") + count,
+          text: `Without the grid, each of the ${m.render(n)} balls is checked against all the others, and every pair is counted only once.` },
+      };
+
+      const { handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term, value) => `<span>${term("near", near)}${m.render(m.op("="))}${value("near", { widest: "00", color: "c-v" })}</span>
+          <span>${term("all", all)}${m.render(m.op("="))}${value("all", { widest: "00" })}</span>`,
+        values: () => ({ near: integer(solve().length), all: integer(balls.length * (balls.length - 1) / 2) }),
+        verdict() {
+          const touching = solve().filter((pair) => pair.touch).length;
+          return `Touching: ${touching} ${touching === 1 ? "pair" : "pairs"}.`;
+        },
+        view: grid.view,
+        draw,
+        // One ball flies through the others.
+        intro(t) { balls[0] = { x: 6.2 - 4.8 * t, y: 2.4 - 0.9 * t }; },
+      });
+
+      function draw(g, show) {
+        const pairs = solve(), chosen = grid.cell(balls[state.chosen]), radius = R * g.unit;
+        grid.draw(g, { numbers: false });
+        for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+          const cell = add(chosen, { x, y });
+          if (grid.has(cell)) grid.fill(g, cell, "d", { fill: x || y ? 0.13 : 0.28, opacity: show.cells });
+        }
+        balls.forEach((ball, i) => {
+          const touched = pairs.some((pair) => pair.touch && (pair.i === i || pair.k === i));
+          g.disc(ball, touched ? "enemy" : i === state.chosen ? "d" : "player", { radius, soft: true, opacity: 0.3 + 0.7 * show.balls });
+        });
+        for (const { a, b, touch } of pairs) g.line(a, b, touch ? "enemy" : "v", 3, `opacity="${show.near}"`);
+        balls.forEach((ball, i) => g.disc(ball, i === state.chosen ? "d" : "player", { radius: 4 }));
+      }
+
+      balls.forEach((_, i) => {
+        const move = (p) => {
+          state.chosen = i;
+          balls[i] = { x: Math.max(R, Math.min(COLUMNS - R, p.x)), y: Math.max(R, Math.min(ROWS - R, p.y)) };
+        };
+        handle({
+          name: `Ball ${i + 1}`, color: "player", suggest: i === 0, min: 0, max: COLUMNS, position: () => ({ ...balls[i] }),
+          drag: move, key: (x, y) => move(add(balls[i], { x, y }, 0.1)),
+          describe: () => ({ value: balls[i].x, text: `x ${format(balls[i].x)}, y ${format(balls[i].y)}` }),
+        });
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

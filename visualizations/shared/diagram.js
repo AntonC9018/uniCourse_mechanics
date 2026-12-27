@@ -100,7 +100,7 @@ const Diagram = (() => {
         const p = g.toPixel(at);
         g.add(`<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="var(--${color})" fill-opacity="${soft ? 0.2 : 1}"
           stroke="var(--${color})" stroke-width="${soft ? 2 : 0}" opacity="${opacity}"/>`);
-        if (text) g.text(at, text, { color: "on-player", size: radius * 1.2, italic: true, opacity });
+        if (text) g.text(at, text, { color: "on-player", size: Math.min(17, radius * 1.2), italic: true, opacity });
       },
       /** Plain text in the picture, for numbers and letters that belong to it; dx and dy are in pixels. */
       text(at, text, { color = "dim", size = 13, dx = 0, dy = 0, anchor = "middle", italic = false, bold = false, opacity = 1 } = {}) {
@@ -268,7 +268,7 @@ const Diagram = (() => {
     let available = 0;
     const fit = () => {
       if (!available || !shell.offsetHeight) return;
-      const room = () => available - (shell.offsetHeight - host.offsetHeight) - 18; // 18: page padding, as in canvas.js
+      const room = () => available - (shell.offsetHeight - host.offsetHeight) - 18; // 18: page padding, as in bridge.js
       root.toggleAttribute("data-tight", false);
       if (room() < min * 1.15) root.toggleAttribute("data-tight", true);
       host.style.height = `${clamp(Math.floor(room()), min, max)}px`;

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stuck in the Wall</title>
+  <link rel="stylesheet" href="./shared/diagram.css" />
+  <style>
+    .formula { display: flex; flex-wrap: wrap; gap: 0 10px; }
+    @media (max-width: 480px) { .formula { gap: 0 3px; font-size: 19px; } .formula .term { padding: 2px; } }
+  </style>
+</head>
+<body>
+  <!-- bridge.js supplies the bridge to the course site: theme, height and the standalone header. -->
+  <script src="./shared/bridge.js"></script>
+  <script src="./shared/diagram.js"></script>
+  <script>
+    (() => {
+      const { math: m, clamp, format } = Diagram;
+      // Two copies of the same wall side by side. Every row is one frame.
+      const FRAMES = 6, R = 0.4, WALL = 3.3, WIDTH = 5, APART = 5.5, FROM = WALL - R - 0.5, SLOWEST = 0.4, FASTEST = 2.2;
+      const state = { v: 2, frames: FRAMES };
+      /** Position and velocity in every frame; `careful` turns the ball only when it moves into the wall. */
+      function run(careful) {
+        const frames = [{ x: FROM, v: state.v, turned: false }];
+        while (frames.length < FRAMES) {
+          let { x, v } = frames.at(-1);
+          x += v;
+          const turned = x + R > WALL && (!careful || v > 0);
+          if (turned) v = -v / 2;
+          frames.push({ x, v, turned });
+        }
+        return frames;
+      }
+      const outAfter = (frames) => frames.findIndex(({ x }, i) => i > 0 && frames.slice(i).every((f) => f.x + R <= WALL));
+
+      const x = m.id("x", "c-player"), r = m.id("r", "c-player"), W = m.id("W", "c-a"), v = m.id("v", "c-v");
+      const inWall = x + m.op("+") + r + m.op(">") + W, outward = v + m.op(">") + "<mn>0</mn>", turn = v + m.op("=") + m.op("−") + v + m.op("/") + "<mn>2</mn>";
+      const TERMS = {
+        outward: { name: "Moving into the wall", parts: ["right"], formula: outward,
+          text: `The fix, used on the right: turn only if the ball still moves into the wall. On the way out, leave it alone.` },
+        inWall: { name: "In the wall", parts: ["left", "right"], formula: inWall,
+          text: `The ball reaches past ${m.render(W)}, where the wall starts. With this check alone, on the left, a slowed ball is turned back in every frame.` },
+        turn: { name: "Bounce", parts: ["left", "right"], formula: turn,
+          text: `The ball turns around and loses half its speed, so one step back may not be enough to get out.` },
+      };
+
+      const { figure, handle, start } = Diagram.scene({
+        terms: TERMS,
+        formula: (term) => m.render("<mtext>if</mtext>") + term("inWall", inWall) + m.render("<mtext>and</mtext>") + term("outward", outward) + m.render(m.op(":")) + term("turn", turn),
+        values: () => ({}),
+        verdict() {
+          const left = outAfter(run(false)), right = outAfter(run(true));
+          return left < 0 ? `Left: stuck in the wall. Right: out in frame ${right}.` : `Both are out in frame ${right}. Try a faster ball.`;
+        },
+        view(w, h) {
+          const across = APART + WIDTH, unit = Math.min((w - 28) / across, 62);
+          return { unit, down: true, ox: (w - across * unit) / 2 + 9, oy: 26 };
+        },
+        draw,
+        // Frame after frame
+        intro(t) { state.frames = Math.max(1, Math.ceil(t * FRAMES)); },
+      });
+
+      const rowHeight = (g) => (g.height - 30) / FRAMES / g.unit;
+      const tip = (g) => ({ x: FROM + state.v, y: rowHeight(g) / 2 });
+      function draw(g, show) {
+        const row = rowHeight(g), radius = Math.min(R * g.unit, row * g.unit * 0.44);
+        for (let i = 0; i < FRAMES; i++) g.text({ x: 0, y: (i + 0.5) * row }, i, { dx: -8, size: 12 });
+        [[0, false, "left", "always turn"], [APART, true, "right", "with the fix"]].forEach(([left, careful, part, title]) => {
+          const opacity = show[part], frames = run(careful), at = (x, i) => ({ x: left + x, y: (i + 0.5) * row });
+          g.text({ x: left + WIDTH / 2, y: 0 }, title, { dy: -13, size: 14, color: "ink", opacity });
+          for (let i = 0; i < FRAMES; i += 2) g.box({ x: left, y: i * row }, { x: left + WIDTH, y: (i + 1) * row }, "ink", { fill: 0.05, opacity });
+          g.box({ x: left + WALL, y: 0 }, { x: left + WIDTH, y: FRAMES * row }, "a", { fill: 0.2, opacity });
+          g.line({ x: left + WALL, y: 0 }, { x: left + WALL, y: FRAMES * row }, "a", 3, `opacity="${opacity}"`);
+          frames.slice(0, state.frames).forEach(({ x, v }, i) => {
+            if (x < R) return; // it has left the picture
+            const stuck = x + R > WALL;
+            g.disc(at(x, i), stuck ? "enemy" : "player", { radius, opacity });
+            g.arrow(at(x, i), at(Math.max(x + v, 0.05), i), "v", { width: 3, head: 9, gap: i ? 0 : careful ? 0 : 6, opacity });
+          });
+        });
+        g.knob(tip(g), { color: "v", opacity: show.left });
+      }
+
+      const speed = (v) => { state.frames = FRAMES; state.v = clamp(v, SLOWEST, FASTEST); };
+      handle({
+        name: "Speed", color: "v", suggest: true, min: SLOWEST, max: FASTEST, position: () => tip(figure),
+        drag: (p) => speed(p.x - FROM), key: (x, y) => speed(state.v + (x || -y) * 0.1),
+        describe: () => ({ value: state.v, text: format(state.v) }),
+      });
+      start();
+    })();
+  </script>
+</body>
+</html>

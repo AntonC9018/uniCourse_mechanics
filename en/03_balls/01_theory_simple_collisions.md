@@ -10,13 +10,28 @@ slug: en/balls/theory-simple-collisions
 
 1. Position
 2. Simulating movement with velocity
-4. What is a collision
-5. Momentum, momentum transfer on collision with walls
-6. Tunneling
+3. What is a collision
+4. Momentum, momentum transfer on collision with walls
+5. Tunneling
 
-<!-- <visualization src="03_wall_bounce_tunneling.html" title="Wall Collisions, Stuck-in-Wall Bug & Tunneling"> -->
+### Bouncing off a wall
 
-[▶ Wall Collisions, Stuck-in-Wall Bug & Tunneling (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-simple-collisions/#2d-movement)
+The part of the velocity that points into the wall changes its sign, and the other part stays.
+
+<!-- <visualization src="03_wall_bounce.html" title="Bouncing off a Wall"> -->
+
+[▶ Bouncing off a Wall (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-simple-collisions/#bouncing-off-a-wall)
+
+<!-- </visualization> -->
+
+### Tunneling
+
+The ball jumps from one position to the next, and collisions are only checked there.
+So a fast ball can jump over a thin wall.
+
+<!-- <visualization src="03_tunneling.html" title="Tunneling"> -->
+
+[▶ Tunneling (interactive visualization on the course site)](https://collisions.curmanschii.top/en/balls/theory-simple-collisions/#tunneling)
 
 <!-- </visualization> -->
 

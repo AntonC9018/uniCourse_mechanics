@@ -8,7 +8,7 @@ The file is plain HTML that opens by itself, with no build step. Copy the `<head
 Keep the asset links literal, because the site hashes them, and keep this script order:
 
 ```html
-<script src="./shared/canvas.js"></script>
+<script src="./shared/bridge.js"></script>
 <script src="./shared/diagram.js"></script>
 <script>
   (() => {
