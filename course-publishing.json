@@ -60,6 +60,14 @@
       "en"
     ]
   },
+  "site_assets": {
+    "scripts": [
+      "visualizations/shared/lesson-embed.js"
+    ],
+    "styles": [
+      "visualizations/shared/lesson-embed.css"
+    ]
+  },
   "smoke": {
     "retries": 30,
     "retry_delay_seconds": 10,

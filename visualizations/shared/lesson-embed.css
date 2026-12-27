@@ -1,0 +1,9 @@
+/* Lesson pages: how embedded scenes sit in the page. Loaded through site_assets. */
+.course-visualization-scene-viewport.course-visualization-scene-viewport { margin-top: 0; }
+
+/* A scene that fits the screen pins inside its slightly taller track, so it stays whole for a while. */
+.scene-track[data-fits] { height: calc(var(--scene-height) + var(--scene-hold)); }
+.scene-track[data-fits] > .course-visualization-scene { position: sticky; top: var(--scene-top); margin: 0; }
+
+/* Stops a phone's leftover momentum while a scene is held; see lesson-embed.js. */
+html.scene-gate { overflow: hidden; }

@@ -51,9 +51,9 @@
         d: { name: "Look direction d", parts: ["d"], formula: m.length(d, "c-d") + m.op("=") + "<mn>1</mn>",
           text: `${inline(d)} is where the enemy looks. The hat means its length is 1.` },
         v: { name: "Vector v", parts: ["v"], formula: v + m.op("=") + m.id("P", "c-player") + m.op("−") + m.id("E", "c-enemy"),
-          text: `Subtract the positions to get the arrow from the enemy to the player.` },
+          text: `The arrow from the enemy to the player.` },
         dot: { name: "Dot product", parts: ["d", "v", "alpha"], formula: dot + m.op("=") + product("x") + m.op("+") + product("y"),
-          text: `This is how you compute it. It also equals ${inline(m.length(d, "c-d") + lengthV + cosAlpha)}, where ${inline(alpha)} is the angle between the arrows.` },
+          text: `Computed like this, it equals ${inline(m.length(d, "c-d") + lengthV + cosAlpha)}, where ${inline(alpha)} is the angle between the arrows.` },
         lengthV: { name: "Length of v", parts: ["v"],
           formula: lengthV + m.op("=") + `<msqrt><msubsup class="c-v"><mi>v</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup class="c-v"><mi>v</mi><mi>y</mi><mn>2</mn></msubsup></msqrt>`,
           text: `The distance to the player, by the Pythagorean theorem.` },
@@ -62,9 +62,9 @@
         cosAlpha: { name: "Cosine of alpha", parts: ["unit", "alpha", "shadow"], formula: cosAlpha,
           text: `Shrink ${inline(v)} to length 1. The cosine is the length of its shadow on ${inline(d)}.` },
         compare: { name: "Comparison", parts: ["shadow", "limit"], formula: cosAlpha + m.op("≥") + cosLimit,
-          text: `In view means ${inline(alpha + m.op("≤") + halfBeta)}. A bigger angle has a smaller cosine, so the sign flips.` },
+          text: `Seen when ${inline(alpha + m.op("≤") + halfBeta)}. A bigger angle has a smaller cosine, so the sign flips.` },
         cosLimit: { name: "Cosine of half of beta", parts: ["limit"], formula: cosLimit,
-          text: `The enemy sees ${inline(m.id("β"))} in total, so ${inline(halfBeta)} to each side. The line marks the cosine at the edge.` },
+          text: `The enemy sees ${inline(halfBeta)} to each side. The line marks the cosine at that edge.` },
       };
       const TERM_KEYS = Object.keys(TERMS);
       const PARTS = ["d", "v", "unit", "alpha", "shadow", "limit"];
@@ -121,7 +121,7 @@
 
       /* Picture */
       const figure = Diagram.create(document.getElementById("figure"), {
-        view: (w, h) => ({ ox: w * 0.48, oy: h / 2, unit: Math.min(w * 0.33, 142) }),
+        view: (w, h) => ({ ox: w * 0.48, oy: h / 2, unit: Math.min(w * 0.33, h * 0.43) }),
         draw,
       });
 
@@ -281,6 +281,7 @@
         return moving;
       });
 
+      Diagram.fitScreen(document.getElementById("figure"), { min: 180, max: 420 });
       syncTerms();
       update();
       if (!reducedMotion) {

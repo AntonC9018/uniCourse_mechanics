@@ -66,3 +66,9 @@ body { margin: 0; padding: 8px; color: var(--ink); font: 16px/1.5 system-ui, san
   .explanation p { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Little screen height: give the picture what there is. */
+[data-tight] .hint { display: none; }
+[data-tight] .verdict { display: none; } /* the comparison sign above says the same */
+[data-tight] .explanation { margin-top: 4px; padding: 0; border-bottom: 0; }
+[data-tight] .explanation .explained { min-height: 34px; }
+[data-embed] { overflow: hidden; }

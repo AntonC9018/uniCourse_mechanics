@@ -158,6 +158,35 @@ const Diagram = (() => {
     return g;
   }
 
+  /** Sizes the figure so the whole scene fits the free screen height. In a lesson, lesson-embed.js sends that height. */
+  function fitScreen(host, { min, max }) {
+    const root = document.documentElement, shell = host.closest(".viz-shell");
+    const embedded = root.dataset.embed === "1";
+    root.toggleAttribute("data-fit-screen", true);
+    let available = 0;
+    const fit = () => {
+      if (!available || !shell.offsetHeight) return;
+      const room = () => available - (shell.offsetHeight - host.offsetHeight) - 18; // 18: page padding, as in canvas.js
+      root.toggleAttribute("data-tight", false);
+      if (room() < min * 1.15) root.toggleAttribute("data-tight", true);
+      host.style.height = `${clamp(Math.floor(room()), min, max)}px`;
+    };
+    if (embedded) {
+      addEventListener("message", (e) => {
+        if (e.origin !== location.origin || e.data?.type !== "scene:available-height" || e.data.height === available) return;
+        available = e.data.height;
+        fit();
+      });
+    } else {
+      // Only a width change counts: a phone's toolbar sliding away must not resize the picture.
+      let width = 0;
+      const measure = () => { if (innerWidth !== width) { width = innerWidth; available = innerHeight; fit(); } };
+      addEventListener("resize", measure);
+      addEventListener("DOMContentLoaded", measure);
+    }
+    new ResizeObserver(fit).observe(shell);
+  }
+
   /** Runs step(dt) every frame until it returns false; the returned function wakes it again. */
   function animator(step) {
     let last = 0, running = false;
@@ -174,5 +203,5 @@ const Diagram = (() => {
     };
   }
 
-  return { create, animator, math, clamp, wrapAngle, polar, smoothstep, format, reducedMotion };
+  return { create, fitScreen, animator, math, clamp, wrapAngle, polar, smoothstep, format, reducedMotion };
 })();
