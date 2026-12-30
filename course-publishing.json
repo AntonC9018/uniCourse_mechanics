@@ -40,12 +40,19 @@
     "enforce_admins": false,
     "pages_url": "https://collisions.curmanschii.top"
   },
+  "videos": {},
   "navigation": {
     "subject_order": [
       "grid",
       "balls"
     ],
     "group_labels": {
+      "videos": {
+        "en": "Videos"
+      },
+      "collision-detection-ru": {
+        "en": "Collision Detection"
+      },
       "grid": {
         "en": "Grid 2D Physics"
       },
