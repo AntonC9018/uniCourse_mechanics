@@ -144,7 +144,7 @@
       {
         "label": "copied image",
         "paths": [
-          "/assets/{repository}/en/02_grid/images/cell_example.png"
+          "/assets/{repository}/en/02_grid/images/test_runner.png"
         ]
       }
     ]
